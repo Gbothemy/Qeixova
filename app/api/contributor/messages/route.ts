@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import { ensureCreatorSchema, ensureMessagingSchema } from "@/lib/contributorFeatures";
 import { sql } from "@/lib/db";
 import { ensurePremiumSubscriptionTable } from "@/lib/premium";
+import { createContributorNotification } from "@/lib/contributorNotifications";
 import { sendContributorPush } from "@/lib/webPush";
 
 export async function GET(request: NextRequest) {

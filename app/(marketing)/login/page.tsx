@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { clearAuthMeCache } from "@/lib/clientAuth";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -51,7 +52,10 @@ export default function LoginPage() {
     });
     const data = await res.json().catch(() => ({}));
 
-    if (res.ok) router.push("/creator");
+    if (res.ok) {
+      clearAuthMeCache();
+      router.push("/creator");
+    }
     else setError(data.error || "Login failed. Please try again.");
     setLoading(false);
   };

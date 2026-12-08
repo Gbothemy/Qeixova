@@ -19,9 +19,21 @@ export async function GET() {
       u.total_earned_qlt, u.bonus_earned_qlt, u.created_at,
       EXISTS(SELECT 1 FROM contributor_premium_subscriptions ps WHERE ps.user_id = u.id AND ps.business_id IS NULL AND ps.status = 'active' AND ps.starts_at <= NOW() AND (ps.is_permanent = TRUE OR ps.ends_at > NOW())) AS is_premium,
       l.level_number, l.name AS level_name, l.badge_color, l.badge_emoji,
-      l.daily_cap_qlt, l.min_qlt, l.max_qlt, l.unlock_features
+      l.daily_cap_qlt, l.min_qlt, l.max_qlt, l.unlock_features,
+      next_level.level_number AS next_level_number,
+      next_level.name AS next_level_name,
+      next_level.min_qlt AS next_min_qlt,
+      next_level.badge_emoji AS next_badge_emoji,
+      (SELECT COUNT(*)::int FROM user_milestones WHERE user_id = u.id) AS milestones_claimed
     FROM users u
     LEFT JOIN levels l ON l.id = u.level_id
+    LEFT JOIN LATERAL (
+      SELECT level_number, name, min_qlt, badge_emoji
+      FROM levels
+      WHERE level_number = COALESCE(l.level_number, 0) + 1
+      ORDER BY id
+      LIMIT 1
+    ) next_level ON TRUE
     WHERE u.id = ${session.userId}
   `;
   if (rows.length === 0) return NextResponse.json({ error: "User not found" }, { status: 404 });
@@ -30,14 +42,12 @@ export async function GET() {
   const totalEarned = Number(user.total_earned_qlt ?? 0);
   const levelNumber = displayLevel(user.level_number);
 
-  // Next level info
-  const nextLevelRows = await sql`
-    SELECT level_number, name, min_qlt, badge_emoji
-    FROM levels
-    WHERE level_number = ${levelNumber + 1}
-    LIMIT 1
-  `;
-  const nextLevel = nextLevelRows[0] ?? null;
+  const nextLevel = user.next_level_number == null ? null : {
+    level_number: user.next_level_number,
+    name: user.next_level_name,
+    min_qlt: user.next_min_qlt,
+    badge_emoji: user.next_badge_emoji,
+  };
 
   // Progress toward next level
   const currentMin = Number(user.min_qlt ?? 0);
@@ -49,9 +59,6 @@ export async function GET() {
 
   // Withdrawal eligibility
   const canWithdraw = levelNumber >= WITHDRAWAL_UNLOCK_LEVEL && totalEarned >= WITHDRAWAL_UNLOCK_QLT;
-
-  // Milestones claimed
-  const milestoneRows = await sql`SELECT COUNT(*)::int AS claimed FROM user_milestones WHERE user_id = ${session.userId}`;
 
   return NextResponse.json({
     user: {
@@ -86,7 +93,7 @@ export async function GET() {
         emoji: nextLevel.badge_emoji,
       } : null,
       canWithdraw,
-      milestonesClaimed: milestoneRows[0]?.claimed ?? 0,
+      milestonesClaimed: user.milestones_claimed ?? 0,
     },
   });
 }

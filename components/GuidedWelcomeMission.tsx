@@ -81,9 +81,9 @@ export default function GuidedWelcomeMission() {
         if (mission?.completion_status === "rejected") setSubmittedLocally(false);
       }).catch(() => {});
     void load();
-    const timer = window.setInterval(load, 30000);
+    const timer = window.setInterval(load, 60000);
     return () => { alive = false; window.clearInterval(timer); };
-  }, [user, pathname]);
+  }, [user]);
 
   useEffect(() => {
     if (!user) return;

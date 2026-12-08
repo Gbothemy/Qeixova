@@ -2,7 +2,11 @@ import { sql } from "@/lib/db";
 
 export const PREMIUM_MONTHLY_PRICE_NAIRA = 5700;
 
+let premiumSubscriptionSchemaReady: Promise<void> | null = null;
+
 export async function ensurePremiumSubscriptionTable() {
+  if (!premiumSubscriptionSchemaReady) {
+    premiumSubscriptionSchemaReady = (async () => {
   await sql`CREATE TABLE IF NOT EXISTS contributor_premium_subscriptions (
     id BIGSERIAL PRIMARY KEY,
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -20,6 +24,12 @@ export async function ensurePremiumSubscriptionTable() {
   await sql`ALTER TABLE contributor_premium_subscriptions ALTER COLUMN user_id DROP NOT NULL`;
   await sql`ALTER TABLE contributor_premium_subscriptions ADD COLUMN IF NOT EXISTS business_id INTEGER REFERENCES businesses(id) ON DELETE CASCADE`;
   await sql`CREATE INDEX IF NOT EXISTS contributor_premium_active_idx ON contributor_premium_subscriptions(user_id, ends_at DESC) WHERE status = 'active'`;
+    })().catch((error) => {
+      premiumSubscriptionSchemaReady = null;
+      throw error;
+    });
+  }
+  await premiumSubscriptionSchemaReady;
 }
 
 export async function ensureBusinessPremiumSchema() {

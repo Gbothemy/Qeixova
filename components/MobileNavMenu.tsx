@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ThemeToggle from "@/components/ThemeToggle";
 import { PROFILE_AVATAR_UPDATED } from "@/lib/profileAvatar";
 
@@ -31,13 +31,16 @@ export default function MobileNavMenu() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [profile, setProfile] = useState({ name: "", avatarUrl: null as string | null, following: 0, followers: 0 });
+  const profileLoaded = useRef(false);
 
   useEffect(() => {
+    if (!open || profileLoaded.current) return;
     let active = true;
     fetch("/api/profile")
       .then((response) => response.ok ? response.json() : null)
       .then((data) => {
         if (!active || !data?.profile) return;
+        profileLoaded.current = true;
         setProfile({
           name: data.profile.full_name || "",
           avatarUrl: data.profile.avatar_url ?? null,
@@ -47,7 +50,7 @@ export default function MobileNavMenu() {
       })
       .catch(() => {});
     return () => { active = false; };
-  }, []);
+  }, [open]);
 
   useEffect(() => {
     const updateAvatar = (event: Event) => setProfile(current => ({ ...current, avatarUrl: (event as CustomEvent<{ avatarUrl: string | null }>).detail?.avatarUrl ?? null }));

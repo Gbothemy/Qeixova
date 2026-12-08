@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PROFILE_AVATAR_UPDATED } from "@/lib/profileAvatar";
+import { clearAuthMeCache, getAuthMe } from "@/lib/clientAuth";
 
 export interface AuthUser {
   id: number;
@@ -32,14 +33,14 @@ export function useAuth(redirectIfUnauth = true) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/auth/me")
-      .then((r) => {
+    getAuthMe()
+      .then(({ status, data }) => {
         // Session expired or unauthorized — redirect to login
-        if (r.status === 401) {
+        if (status === 401) {
           if (redirectIfUnauth) router.push("/login");
           return null;
         }
-        return r.ok ? r.json() : null;
+        return data;
       })
       .then((data) => {
         if (data?.user) {
@@ -84,6 +85,7 @@ export function useAuth(redirectIfUnauth = true) {
 
   const logout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
+    clearAuthMeCache();
     router.push("/login");
   };
 
