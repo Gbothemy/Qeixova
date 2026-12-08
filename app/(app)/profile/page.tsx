@@ -3,7 +3,6 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import BottomNav from "@/components/BottomNav";
-import ContributorLoading from "@/components/ContributorLoading";
 import { announceProfileAvatarUpdate } from "@/lib/profileAvatar";
 
 interface Profile {
@@ -274,7 +273,7 @@ export default function ProfilePage() {
 
 
 
-  if (!profile) return <ContributorLoading label="Loading profile" detail="Preparing your account, progress, and preferences." />;
+  if (!profile) return <><main className="page-body" style={{ background: "var(--bg)", minHeight: "100vh" }}><section className="profileSocial" style={{ width: "min(100%,750px)", minHeight: "100vh", margin: "0 auto", background: "var(--bg)", color: "var(--text)", borderInline: "1px solid var(--border)" }}><header className="profileSocialHeading" style={{ display: "flex", alignItems: "center", gap: 22, height: 58, padding: "0 18px", borderBottom: "1px solid var(--border)", background: "var(--bg)" }}><Link href="/creator" aria-label="Back to Home">←</Link><div><strong>Your profile</strong><span>Posts and account details</span></div></header><div style={{ padding: "28px 20px 12px" }}><div aria-hidden="true" style={{ display: "grid", placeItems: "center", width: 72, height: 72, borderRadius: "50%", background: "linear-gradient(135deg,#d9eee0,#badcc7)", color: "#237348", fontSize: 23, fontWeight: 850 }}>Q</div><div style={{ marginTop: 18 }}><strong style={{ fontSize: 20 }}>Your profile</strong><p style={{ marginTop: 8, color: "var(--muted)", fontSize: 13 }}>Your posts, profile details, and activity will appear here.</p></div></div></section></main><BottomNav /></>;
   const profileInitials = profile.full_name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase();
 
   return (

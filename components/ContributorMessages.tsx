@@ -3,7 +3,6 @@
 import { CSSProperties, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/useAuth";
-import ContributorLoading from "@/components/ContributorLoading";
 import PremiumBadge from "@/components/PremiumBadge";
 
 type Conversation = { id: number; other_id: number; other_name: string; other_avatar_url: string | null; other_is_premium?: boolean; last_message: string | null; last_message_at: string | null; unread_count: number; request_status: "pending" | "accepted"; initiated_by: number };
@@ -35,17 +34,6 @@ function reactionPickerPosition(bubble: Element | null, expanded: boolean) {
   };
 }
 function audioTime(value: number) { if (!Number.isFinite(value) || value < 0) return "0:00"; return `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, "0")}`; }
-function readSessionDescription(value: unknown, expectedType?: "offer" | "answer"): RTCSessionDescriptionInit | null {
-  let description = value;
-  if (typeof description === "string") {
-    try { description = JSON.parse(description); } catch { return null; }
-  }
-  if (!description || typeof description !== "object") return null;
-  const candidate = description as { type?: unknown; sdp?: unknown };
-  if ((candidate.type !== "offer" && candidate.type !== "answer") || typeof candidate.sdp !== "string" || !candidate.sdp.trim()) return null;
-  if (expectedType && candidate.type !== expectedType) return null;
-  return { type: candidate.type, sdp: candidate.sdp };
-}
 function isAudioAttachment(message: Message) {
   return message.attachment_type === "audio" || /\.(?:webm|m4a|mp3|ogg|wav|aac)$/i.test(message.attachment_name || "");
 }
@@ -190,7 +178,7 @@ const CHAT_THEMES = ["blue", "mint", "violet", "rose", "sunset"] as const;
 type ChatTheme = (typeof CHAT_THEMES)[number];
 
 export default function ContributorMessages() {
-  const { user, loading: authLoading } = useAuth();
+  const { user } = useAuth();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [requests, setRequests] = useState<Conversation[]>([]);
   const [inboxView, setInboxView] = useState<"chats" | "requests">("chats");
@@ -237,7 +225,7 @@ export default function ContributorMessages() {
   const lastAutoScrollMessageIdRef = useRef<number | null>(null);
   const handledDeepLink = useRef(false);
   const selectedRef = useRef<number | null>(null);
-  selectedRef.current = selected;
+  useEffect(() => { selectedRef.current = selected; }, [selected]);
   const toggleVoiceNoteRecording = async () => {
     if (recorderRef.current?.state === "recording") { recorderRef.current.stop(); return; }
     try {
@@ -480,12 +468,11 @@ export default function ContributorMessages() {
     await loadInbox();
   };
 
-  if (authLoading || loading) return <ContributorLoading label="Loading messages" detail="Opening your contributor inbox." />;
-
   const isIncomingRequest = other?.requestStatus === "pending" && other.initiatedBy !== user?.id;
   const isOutgoingRequest = other?.requestStatus === "pending" && other.initiatedBy === user?.id;
   const visibleConversations = inboxView === "requests" ? requests : conversations;
   const filteredConversations = visibleConversations.filter((conversation) => !search.trim() || conversation.other_name.toLowerCase().includes(search.trim().toLowerCase()) || (conversation.last_message || "").toLowerCase().includes(search.trim().toLowerCase()));
+  const showInboxEmpty = !loading && filteredConversations.length === 0 && !showPeople;
   const suggestedPeople = inboxView === "chats" ? filteredPeople.slice(0, 8) : [];
   const messageQuery = messageSearch.trim().toLowerCase();
   const visibleMessages = messageQuery ? messages.filter((message) => `${message.body} ${message.attachment_name || ""}`.toLowerCase().includes(messageQuery)) : messages;
@@ -505,7 +492,7 @@ export default function ContributorMessages() {
           </div> : null}
           <div className="conversationList">{filteredConversations.map((conversation) => <div key={conversation.id} className={`conversationItem${selected === conversation.id ? " selected" : ""}`}>
             <Link className="messageAvatar messageAvatarLink" href={`/profile/${conversation.other_id}`} aria-label={`Open ${conversation.other_name}'s profile`}>{conversation.other_avatar_url ? <img src={conversation.other_avatar_url} alt="" /> : initials(conversation.other_name)}</Link><button type="button" className="conversationSelect" onClick={() => { setShowPeople(false); setSelected(conversation.id); }}><span className="conversationCopy"><strong>{conversation.other_name}{conversation.other_is_premium ? <PremiumBadge /> : null}</strong><small>{conversation.last_message || "Say hello to start chatting"}</small></span><span className="conversationMeta"><time>{shortTime(conversation.last_message_at)}</time>{Number(conversation.unread_count) > 0 ? <b>{conversation.unread_count}</b> : null}</span></button>
-          </div>)}{filteredConversations.length === 0 && !showPeople ? <div className="inboxEmpty"><span>✉</span><strong>{inboxView === "requests" ? "No message requests" : "No conversations yet"}</strong><p>{inboxView === "requests" ? "Requests from contributors you do not follow back will appear here." : "Follow each other to start a chat, or message someone from one of their posts."}</p>{inboxView === "chats" ? <button type="button" onClick={() => setShowPeople(true)}>Find mutual follows</button> : null}</div> : null}
+          </div>)}{showInboxEmpty ? <div className="inboxEmpty"><span>✉</span><strong>{inboxView === "requests" ? "No message requests" : "No conversations yet"}</strong><p>{inboxView === "requests" ? "Requests from contributors you do not follow back will appear here." : "Follow each other to start a chat, or message someone from one of their posts."}</p>{inboxView === "chats" ? <button type="button" onClick={() => setShowPeople(true)}>Find mutual follows</button> : null}</div> : null}
             {suggestedPeople.length ? <section className="suggestedChats"><h3>Suggested</h3>{suggestedPeople.map((person) => <div className="suggestedChat" key={person.id}><Link className="messageAvatar messageAvatarLink" href={`/profile/${person.id}`} aria-label={`Open ${person.full_name}'s profile`}>{person.avatar_url ? <img src={person.avatar_url} alt="" /> : initials(person.full_name)}</Link><span><strong>{person.full_name}{person.is_premium ? <PremiumBadge /> : null}</strong><small>You follow each other</small></span><button type="button" onClick={() => void startConversation(person)}>Chat</button></div>)}</section> : null}
           </div>
           <div className="inboxPrivacy"><span>◎</span> Private chats are for contributors only</div>

@@ -120,9 +120,7 @@ export default function NotificationsPage() {
 
       <main className="notificationsList" aria-live="polite">
         {error && <div className="notificationsError"><span>{error}</span><button type="button" onClick={loadNotifications}>Try again</button></div>}
-        {loading ? (
-          <div className="notificationsState"><span className="notificationSpinner" /><strong>Loading notifications</strong><p>Checking your latest Qeixova activity.</p></div>
-        ) : items.length === 0 ? (
+        {items.length === 0 && !loading ? (
           <div className="notificationsState"><span className="emptyBell"><Image src="/icon-notifications.svg" alt="" width={34} height={34} /></span><strong>{filter === "unread" ? "No unread notifications" : filter === "read" ? "No read notifications yet" : "No notifications yet"}</strong><p>Messages, missed calls, missions, rewards, comments, and account updates will appear here.</p></div>
         ) : items.map(item => {
           const content = <><span className="notificationDot" style={{ background: notificationTone(item.type) }} /><div className="notificationCopy"><div className="notificationTitle"><strong>{item.title}</strong><time dateTime={item.created_at}>{timeAgo(item.created_at)}</time></div><p>{item.message}</p><div className="notificationMeta"><span className={item.status}>{item.status}</span>{item.href && <b>View details →</b>}</div></div></>;
