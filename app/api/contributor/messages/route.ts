@@ -3,7 +3,6 @@ import { getSession } from "@/lib/auth";
 import { ensureCreatorSchema, ensureMessagingSchema } from "@/lib/contributorFeatures";
 import { sql } from "@/lib/db";
 import { ensurePremiumSubscriptionTable } from "@/lib/premium";
-import { createContributorNotification } from "@/lib/contributorNotifications";
 import { sendContributorPush } from "@/lib/webPush";
 
 export async function GET(request: NextRequest) {
@@ -239,7 +238,6 @@ export async function POST(request: NextRequest) {
       const notificationBody = conversation.request_status === "pending" ? `${senderName} sent you a message request.` : `${senderName} sent you a message.`;
       const notificationHref = `/messages?conversation=${conversationId}`;
       const notificationKey = `message-${Number(rows[0].id)}`;
-      await createContributorNotification({ userId: messageRecipientId, type: "message", title: notificationTitle, message: notificationBody, href: notificationHref, metadata: { conversationId, messageId: Number(rows[0].id) }, dedupeKey: notificationKey }).catch((error) => console.error("Message notification could not be saved:", error));
       await sendContributorPush(messageRecipientId, { title: notificationTitle, body: notificationBody, url: notificationHref, tag: notificationKey, kind: "message" });
       return NextResponse.json({ ok: true, message: { ...rows[0], id: Number(rows[0].id), sender_id: Number(rows[0].sender_id), attachment_url: rows[0].attachment_url ? `/api/contributor/messages?attachmentId=${Number(rows[0].id)}` : null, reply_body: replyBody, reply_sender_id: replyRow?.sender_id ?? null, reply_attachment_type: replyRow?.attachment_type ?? null, reply_attachment_url: replyRow?.attachment_type === "audio" && replyRow.id ? `/api/contributor/messages?attachmentId=${Number(replyRow.id)}` : null } }, { status: 201 });
     }
