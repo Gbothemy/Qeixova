@@ -17,6 +17,8 @@ export async function GET() {
       u.id, u.email, u.full_name, u.avatar_url, u.balance, u.streak, u.referral_code,
       u.trust_score, u.daily_earned, u.approved_count, u.rejected_count,
       u.total_earned_qlt, u.bonus_earned_qlt, u.created_at,
+      (SELECT COUNT(*)::int FROM creator_follows cf WHERE cf.creator_id = u.id) AS creator_follower_count,
+      (SELECT COUNT(*)::int FROM creator_follows cf WHERE cf.follower_id = u.id) AS creator_following_count,
       EXISTS(SELECT 1 FROM contributor_premium_subscriptions ps WHERE ps.user_id = u.id AND ps.business_id IS NULL AND ps.status = 'active' AND ps.starts_at <= NOW() AND (ps.is_permanent = TRUE OR ps.ends_at > NOW())) AS is_premium,
       l.level_number, l.name AS level_name, l.badge_color, l.badge_emoji,
       l.daily_cap_qlt, l.min_qlt, l.max_qlt, l.unlock_features,
@@ -94,6 +96,8 @@ export async function GET() {
       } : null,
       canWithdraw,
       milestonesClaimed: user.milestones_claimed ?? 0,
+      creator_follower_count: Number(user.creator_follower_count ?? 0),
+      creator_following_count: Number(user.creator_following_count ?? 0),
     },
   });
 }

@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PROFILE_AVATAR_UPDATED } from "@/lib/profileAvatar";
-import { clearAuthMeCache, getAuthMe } from "@/lib/clientAuth";
+import { clearAuthMeCache, getAuthMe, getCachedAuthMe } from "@/lib/clientAuth";
 
 export interface AuthUser {
   id: number;
@@ -24,7 +24,26 @@ export interface AuthUser {
   qltToNextLevel: number;
   canWithdraw: boolean;
   referralCode: string;
+  creatorFollowerCount: number;
+  creatorFollowingCount: number;
   nextLevel: { number: number; name: string; minQlt: number; emoji: string } | null;
+}
+
+type AuthUserData = NonNullable<NonNullable<ReturnType<typeof getCachedAuthMe>>["data"]>["user"];
+
+function mapAuthUser(data: AuthUserData): AuthUser | null {
+  if (!data) return null;
+  return {
+    id: data.id, email: data.email, fullName: data.full_name, avatarUrl: data.avatar_url ?? null,
+    isPremium: Boolean(data.is_premium), balance: data.balance, streak: data.streak ?? 0,
+    level: data.level ?? 1, levelName: data.levelName ?? "Starter", badgeColor: data.badgeColor ?? "#888888",
+    badgeEmoji: data.badgeEmoji ?? "🟢", xp: data.xp ?? 0, trustScore: data.trust_score ?? 100,
+    total_earned_qlt: data.total_earned_qlt ?? 0, bonus_earned_qlt: data.bonus_earned_qlt ?? 0,
+    progressPct: data.progressPct ?? 0, qltToNextLevel: data.qltToNextLevel ?? 0,
+    canWithdraw: data.canWithdraw ?? false, referralCode: data.referral_code,
+    creatorFollowerCount: Number(data.creator_follower_count ?? 0), creatorFollowingCount: Number(data.creator_following_count ?? 0),
+    nextLevel: data.nextLevel ?? null,
+  };
 }
 
 export function useAuth(redirectIfUnauth = true) {
@@ -33,6 +52,8 @@ export function useAuth(redirectIfUnauth = true) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const cachedUser = mapAuthUser(getCachedAuthMe()?.data?.user);
+    if (cachedUser) setUser(cachedUser);
     getAuthMe()
       .then(({ status, data }) => {
         // Session expired or unauthorized — redirect to login
@@ -44,30 +65,11 @@ export function useAuth(redirectIfUnauth = true) {
       })
       .then((data) => {
         if (data?.user) {
-          setUser({
-            id: data.user.id,
-            email: data.user.email,
-            fullName: data.user.full_name,
-            avatarUrl: data.user.avatar_url ?? null,
-            isPremium: Boolean(data.user.is_premium),
-            balance: data.user.balance,
-            streak: data.user.streak ?? 0,
-            level: data.user.level ?? 1,
-            levelName: data.user.levelName ?? "Starter",
-            badgeColor: data.user.badgeColor ?? "#888888",
-            badgeEmoji: data.user.badgeEmoji ?? "🟢",
-            xp: data.user.xp ?? 0,
-            trustScore: data.user.trust_score ?? 100,
-            total_earned_qlt: data.user.total_earned_qlt ?? 0,
-            bonus_earned_qlt: data.user.bonus_earned_qlt ?? 0,
-            progressPct: data.user.progressPct ?? 0,
-            qltToNextLevel: data.user.qltToNextLevel ?? 0,
-            canWithdraw: data.user.canWithdraw ?? false,
-            referralCode: data.user.referral_code,
-            nextLevel: data.user.nextLevel ?? null,
-          });
-        } else if (redirectIfUnauth) {
-          router.push("/login");
+          setUser(mapAuthUser(data.user));
+        } else {
+          setUser(null);
+          clearAuthMeCache();
+          if (redirectIfUnauth) router.push("/login");
         }
       })
       .catch(() => { if (redirectIfUnauth) router.push("/login"); })

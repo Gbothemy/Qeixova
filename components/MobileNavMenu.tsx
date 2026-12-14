@@ -3,9 +3,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import ThemeToggle from "@/components/ThemeToggle";
-import { PROFILE_AVATAR_UPDATED } from "@/lib/profileAvatar";
+import { useAuth } from "@/lib/useAuth";
+import { useAmbassadorActive } from "@/lib/useAmbassadorActive";
 
 const linkGroups = [
   { label: "Community", links: [
@@ -29,34 +30,12 @@ const linkGroups = [
 
 export default function MobileNavMenu() {
   const pathname = usePathname();
+  const { user: authUser } = useAuth(false);
+  const ambassadorActive = useAmbassadorActive();
   const [open, setOpen] = useState(false);
-  const [profile, setProfile] = useState({ name: "", avatarUrl: null as string | null, following: 0, followers: 0 });
-  const profileLoaded = useRef(false);
-
-  useEffect(() => {
-    if (!open || profileLoaded.current) return;
-    let active = true;
-    fetch("/api/profile")
-      .then((response) => response.ok ? response.json() : null)
-      .then((data) => {
-        if (!active || !data?.profile) return;
-        profileLoaded.current = true;
-        setProfile({
-          name: data.profile.full_name || "",
-          avatarUrl: data.profile.avatar_url ?? null,
-          following: Number(data.profile.creator_following_count || 0),
-          followers: Number(data.profile.creator_follower_count || 0),
-        });
-      })
-      .catch(() => {});
-    return () => { active = false; };
-  }, [open]);
-
-  useEffect(() => {
-    const updateAvatar = (event: Event) => setProfile(current => ({ ...current, avatarUrl: (event as CustomEvent<{ avatarUrl: string | null }>).detail?.avatarUrl ?? null }));
-    window.addEventListener(PROFILE_AVATAR_UPDATED, updateAvatar);
-    return () => window.removeEventListener(PROFILE_AVATAR_UPDATED, updateAvatar);
-  }, []);
+  const profileName = authUser?.fullName || "";
+  const profileAvatar = authUser?.avatarUrl ?? null;
+  const profileInitials = profileName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 
   useEffect(() => {
     if (!open) return;
@@ -90,18 +69,20 @@ export default function MobileNavMenu() {
           <nav id="mobile-nav-menu-links" className="mobile-nav-menu__panel" aria-label="More navigation">
             <section className="mobile-nav-menu__profile">
               <div className="mobile-nav-menu__profile-top">
-                <Link href="/profile" className="mobile-nav-menu__avatar" onClick={() => setOpen(false)} aria-label="Open your profile">{profile.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : profile.name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "Q"}</Link>
+                <Link href="/profile" className="mobile-nav-menu__avatar" onClick={() => setOpen(false)} aria-label="Open your profile">{profileAvatar ? <img src={profileAvatar} alt="" /> : profileInitials || "Q"}</Link>
                 <Link href="/creator" className="mobile-nav-menu__quick-action" onClick={() => setOpen(false)} aria-label="Create a post">+</Link>
               </div>
-              <Link href="/profile" className="mobile-nav-menu__identity" onClick={() => setOpen(false)}>
-                <strong>{profile.name || "Qeixova contributor"}</strong>
-                <span>@{profile.name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 24) || "contributor"}</span>
-              </Link>
-              <div className="mobile-nav-menu__counts"><span><b>{profile.following.toLocaleString()}</b> Following</span><span><b>{profile.followers.toLocaleString()}</b> Followers</span></div>
+              {authUser && <>
+                <Link href="/profile" className="mobile-nav-menu__identity" onClick={() => setOpen(false)}>
+                  <strong>{profileName}</strong>
+                  <span>@{profileName.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 24)}</span>
+                </Link>
+                <div className="mobile-nav-menu__counts"><span><b>{authUser.creatorFollowingCount.toLocaleString()}</b> Following</span><span><b>{authUser.creatorFollowerCount.toLocaleString()}</b> Followers</span></div>
+              </>}
             </section>
             {linkGroups.map((group) => <section className="mobile-nav-menu__link-group" key={group.label} aria-label={group.label}>
               <h2>{group.label}</h2>
-              {group.links.map((link) => {
+              {[...group.links, ...(group.label === "Grow and earn" && ambassadorActive ? [{ href: "/ambassador", label: "Ambassador", icon: "/icon-creator.svg" }] : [])].map((link) => {
                 const active = (!link.href.includes("#") && pathname === link.href) || (link.href === "/tasks" && pathname.startsWith("/tasks/"));
                 return <Link key={link.label} href={link.href} data-tour={link.href === "/tasks" ? "missions-link" : link.href === "/tasks/submit" ? "my-missions-link" : undefined} aria-current={active ? "page" : undefined} onClick={() => setOpen(false)} className={`mobile-nav-menu__link${active ? " active" : ""}`}>
                   <Image src={link.icon} alt="" width={20} height={20} className={active ? "theme-icon active" : "theme-icon"} />

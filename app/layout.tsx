@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Script from "next/script";
 import "./globals.css";
 import ThemeProvider from "@/components/ThemeProvider";
+import ApiCacheBootstrap from "@/components/ApiCacheBootstrap";
 
 const DEFAULT_METADATA_BASE = new URL("https://www.qeixova.com");
 
@@ -63,7 +64,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Script id="qeixova-theme" strategy="beforeInteractive">
           {themeScript}
         </Script>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider><ApiCacheBootstrap />{children}</ThemeProvider>
       </body>
     </html>
   );
