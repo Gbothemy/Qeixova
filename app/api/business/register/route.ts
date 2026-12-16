@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { sql } from "@/lib/db";
 import { sendEmailVerificationEmail } from "@/lib/email";
 import { createEmailVerification, ensureEmailVerificationSchema } from "@/lib/emailVerification";
+import { ensureAmbassadorReferralSchema, findActiveAmbassadorId } from "@/lib/ambassadorReferrals";
 
 async function ensureBusinessRegistrationColumns() {
   await sql`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE`;
@@ -12,20 +13,25 @@ async function ensureBusinessRegistrationColumns() {
 
 export async function POST(req: NextRequest) {
   try {
-    const { name, email, password, industry, website } = await req.json();
+    const { name, email, password, industry, website, referralCode } = await req.json();
     if (!name || !email || !password) return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
 
     const cleanEmail = String(email).trim().toLowerCase();
 
     await ensureBusinessRegistrationColumns();
+    await ensureAmbassadorReferralSchema();
+    const ambassadorId = referralCode ? await findActiveAmbassadorId(String(referralCode)) : null;
+    if (referralCode && !ambassadorId) {
+      return NextResponse.json({ error: "This referral code does not belong to an active ambassador." }, { status: 400 });
+    }
 
     const existing = await sql`SELECT id FROM businesses WHERE email = ${cleanEmail}`;
     if (existing.length > 0) return NextResponse.json({ error: "Email already registered" }, { status: 409 });
 
     const hashed = await bcrypt.hash(password, 10);
     const result = await sql`
-      INSERT INTO businesses (name, email, password, industry, website, email_verified)
-      VALUES (${name}, ${cleanEmail}, ${hashed}, ${industry || null}, ${website || null}, FALSE)
+      INSERT INTO businesses (name, email, password, industry, website, email_verified, ambassador_referrer_id)
+      VALUES (${name}, ${cleanEmail}, ${hashed}, ${industry || null}, ${website || null}, FALSE, ${ambassadorId})
       RETURNING id, name, email
     `;
 

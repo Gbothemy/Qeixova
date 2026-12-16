@@ -24,7 +24,10 @@ type CreateContributorNotificationInput = {
   metadata?: Record<string, unknown>;
 };
 
+let contributorNotificationsSchemaReady: Promise<void> | null = null;
+
 export async function ensureContributorNotificationsTable() {
+  contributorNotificationsSchemaReady ??= (async () => {
   await sql`
     CREATE TABLE IF NOT EXISTS contributor_notifications (
       id SERIAL PRIMARY KEY,
@@ -52,6 +55,11 @@ export async function ensureContributorNotificationsTable() {
     CREATE INDEX IF NOT EXISTS contributor_notifications_unread_idx
     ON contributor_notifications(user_id, read_at)
   `;
+  })().catch((error) => {
+    contributorNotificationsSchemaReady = null;
+    throw error;
+  });
+  await contributorNotificationsSchemaReady;
 }
 
 export async function createContributorNotification(input: CreateContributorNotificationInput) {

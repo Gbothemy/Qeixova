@@ -99,9 +99,11 @@ export async function GET() {
   try {
     const session = await getSession();
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    await ensureUniversalCampaignTables();
-    await ensureAwarenessMission();
-    await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS country TEXT NOT NULL DEFAULT 'Nigeria'`;
+    await Promise.all([
+      ensureUniversalCampaignTables(),
+      ensureAwarenessMission(),
+      sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS country TEXT NOT NULL DEFAULT 'Nigeria'`,
+    ]);
     await expireElapsedMissions();
 
     // Get user profile + level info for targeting and cap enforcement

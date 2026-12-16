@@ -23,7 +23,6 @@ export interface AuthUser {
   progressPct: number;
   qltToNextLevel: number;
   canWithdraw: boolean;
-  referralCode: string;
   creatorFollowerCount: number;
   creatorFollowingCount: number;
   nextLevel: { number: number; name: string; minQlt: number; emoji: string } | null;
@@ -40,7 +39,7 @@ function mapAuthUser(data: AuthUserData): AuthUser | null {
     badgeEmoji: data.badgeEmoji ?? "🟢", xp: data.xp ?? 0, trustScore: data.trust_score ?? 100,
     total_earned_qlt: data.total_earned_qlt ?? 0, bonus_earned_qlt: data.bonus_earned_qlt ?? 0,
     progressPct: data.progressPct ?? 0, qltToNextLevel: data.qltToNextLevel ?? 0,
-    canWithdraw: data.canWithdraw ?? false, referralCode: data.referral_code,
+    canWithdraw: data.canWithdraw ?? false,
     creatorFollowerCount: Number(data.creator_follower_count ?? 0), creatorFollowingCount: Number(data.creator_following_count ?? 0),
     nextLevel: data.nextLevel ?? null,
   };
@@ -53,7 +52,10 @@ export function useAuth(redirectIfUnauth = true) {
 
   useEffect(() => {
     const cachedUser = mapAuthUser(getCachedAuthMe()?.data?.user);
-    if (cachedUser) setUser(cachedUser);
+    if (cachedUser) {
+      setUser(cachedUser);
+      setLoading(false);
+    }
     getAuthMe()
       .then(({ status, data }) => {
         // Session expired or unauthorized — redirect to login

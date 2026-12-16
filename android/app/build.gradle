@@ -1,0 +1,23 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.qeixova.app'
+    compileSdk 36
+
+    signingConfigs {
+        debug {
+            enableV1Signing true
+            enableV2Signing true
+        }
+    }
+
+    defaultConfig {
+        applicationId 'com.qeixova.app'
+        minSdk 21
+        targetSdk 35
+        versionCode 28
+        versionName '1.1.0'
+    }
+}

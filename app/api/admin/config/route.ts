@@ -5,9 +5,6 @@ import { ensureAdminPlatformTables, getAdminContext, logAdminAction } from "@/li
 
 const DEFAULT_CONFIGS = [
   ["max_submissions_per_hour", "10", "Maximum proof submissions a growth partner can make per hour."],
-  ["referral_bonus_qlt", "2500", "Reward paid to an existing growth partner when they refer a new user."],
-  ["referral_welcome_qlt", "1000", "Welcome reward credited to referred growth partners."],
-  ["referral_earnings_pct", "10", "Percentage of referred task earnings paid as referral commission."],
   ["min_withdrawal_qlt", "100000", "Minimum growth partner wallet balance required before withdrawal."],
   ["platform_fee_pct", "20", "Platform commission percentage used for campaign pricing."],
   ["trust_score_flag_threshold", "30", "Trust score below this value marks an account for admin review."],
@@ -38,7 +35,7 @@ export async function GET(req: NextRequest) {
   if (!await checkAdminAuth(req,"economy.read")) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   await ensureSystemConfig();
   await ensureAdminPlatformTables();
-  const [configs,history] = await Promise.all([sql`SELECT key, value, description, updated_at FROM system_config ORDER BY key`,sql`SELECT * FROM admin_config_history ORDER BY created_at DESC LIMIT 30`]);
+  const [configs,history] = await Promise.all([sql`SELECT key, value, description, updated_at FROM system_config WHERE key NOT IN ('referral_bonus_qlt', 'referral_welcome_qlt', 'referral_earnings_pct') ORDER BY key`,sql`SELECT * FROM admin_config_history ORDER BY created_at DESC LIMIT 30`]);
   return NextResponse.json({ configs, history });
 }
 
@@ -48,7 +45,7 @@ export async function PATCH(req: NextRequest) {
   const { key, value, reason } = await req.json();
   if (!key || value === undefined) return NextResponse.json({ error: "key and value required" }, { status: 400 });
 
-  const ranges:Record<string,[number,number]>={max_submissions_per_hour:[1,100],referral_bonus_qlt:[0,1000000],referral_welcome_qlt:[0,1000000],referral_earnings_pct:[0,100],min_withdrawal_qlt:[1,100000000],platform_fee_pct:[0,100],trust_score_flag_threshold:[0,100],trust_score_min_missions:[0,1000],dual_approval_withdrawal_qlt:[1,1000000000]};
+  const ranges:Record<string,[number,number]>={max_submissions_per_hour:[1,100],min_withdrawal_qlt:[1,100000000],platform_fee_pct:[0,100],trust_score_flag_threshold:[0,100],trust_score_min_missions:[0,1000],dual_approval_withdrawal_qlt:[1,1000000000]};
   const numeric=Number(value),range=ranges[String(key)];
   if(!range||!Number.isFinite(numeric)||numeric<range[0]||numeric>range[1]) return NextResponse.json({error:`Value must be between ${range?.[0]??0} and ${range?.[1]??0}`},{status:400});
   if(!String(reason??"").trim()) return NextResponse.json({error:"A change reason is required"},{status:400});

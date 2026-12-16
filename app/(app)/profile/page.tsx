@@ -8,9 +8,9 @@ import { announceProfileAvatarUpdate } from "@/lib/profileAvatar";
 interface Profile {
   id: number; full_name: string; email: string; phone: string; bio?: string; avatar_url?: string | null; website?: string | null; location?: string | null; occupation?: string | null;
   balance: number; streak: number; level: number;
-  referral_code: string; tasks_completed: number;
+  tasks_completed: number;
   tasks_today: number; total_earned: number;
-  total_withdrawn: number; referral_count: number;
+  total_withdrawn: number;
   created_at: string; trust_level: string;
   approved_count: number; rejected_count: number;
   xp?: number; trust_score?: number; level_name?: string;
@@ -175,7 +175,6 @@ function EditProfileModal({ profile, onClose, onSaved }: { profile: Profile; onC
 
 export default function ProfilePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [copied, setCopied] = useState(false);
   const [modal, setModal] = useState<ModalType>(null);
   const [profileTab, setProfileTab] = useState<ProfileTab>("Posts");
   const [openComments, setOpenComments] = useState<Set<number>>(new Set());
@@ -187,12 +186,6 @@ export default function ProfilePage() {
   useEffect(() => {
     fetch("/api/profile").then(r => r.ok ? r.json() : null).then(d => { if (d?.profile) setProfile(d.profile); }).catch(() => {});
   }, []);
-
-  const copyCode = () => {
-    if (!profile) return;
-    navigator.clipboard.writeText(profile.referral_code);
-    setCopied(true); setTimeout(() => setCopied(false), 2000);
-  };
 
   const patchProfile = (updates: Partial<Profile>) => setProfile(p => p ? { ...p, ...updates } : p);
 
@@ -268,7 +261,6 @@ export default function ProfilePage() {
     { label: "Total Earned",   value: profile.total_earned >= 1000 ? `${(profile.total_earned / 1000).toFixed(0)}k QLT` : `${profile.total_earned} QLT`, icon: "/icon-wallet.svg" },
     { label: "Withdrawn",      value: profile.total_withdrawn >= 1000 ? `${(profile.total_withdrawn / 1000).toFixed(0)}k QLT` : `${profile.total_withdrawn} QLT`, icon: "/icon-wallet.svg" },
     { label: "Balance",        value: `${profile.balance.toLocaleString()} QLT`, icon: "/icon-wallet.svg" },
-    { label: "Referrals",      value: String(profile.referral_count), icon: "/icon-profile.svg" },
   ] : [];
 
 
@@ -287,14 +279,11 @@ export default function ProfilePage() {
           <div className="profileSocialCounts"><span><b>{Number(profile.creator_following_count).toLocaleString()}</b> Following</span><span><b>{Number(profile.creator_follower_count).toLocaleString()}</b> Followers</span></div>
           <div className="profileBadges"><span style={{ borderColor: `${profile.badge_color ?? "#45875b"}55`, color: profile.badge_color ?? "#45875b" }}>L{profile.level} {profile.level_name || "Starter"}</span>{profile.streak > 0 ? <span>🔥 {profile.streak}-day streak</span> : null}{profile.trust_score !== undefined ? <span>Trust {profile.trust_score}%</span> : null}</div>
         </div>
-<details className="profileAccountDetails" id="account-earnings"><summary><span><strong>Account &amp; earnings</strong><small>QLT balance, mission progress, and referrals</small></span><b aria-hidden="true"><span>View details</span></b></summary>      <section className="profileAccountSection">
-        <header className="accountSectionHeading"><div><h2>Account overview</h2><p>Your QLT balance, mission progress, and referrals</p></div><Link href="/wallet">Wallet details <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 14 14 6M7 6h7v7" /></svg></Link></header>
+<details className="profileAccountDetails" id="account-earnings"><summary><span><strong>Account &amp; earnings</strong><small>QLT balance and mission progress</small></span><b aria-hidden="true"><span>View details</span></b></summary>      <section className="profileAccountSection">
+        <header className="accountSectionHeading"><div><h2>Account overview</h2><p>Your QLT balance and mission progress</p></div><Link href="/wallet">Wallet details <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 14 14 6M7 6h7v7" /></svg></Link></header>
         <div className="accountMetricGrid">{stats.map((item) => <article key={item.label} className={`accountMetric${item.label === "Balance" ? " balanceMetric" : ""}`}><div className="accountMetricLabel"><Image src={item.icon} alt="" width={17} height={17} /><span>{item.label}</span></div><strong>{item.value}</strong></article>)}</div>
 
         <section className="accountReviewCard"><div className="accountSubheading"><div><h3>Task review</h3><p>Your submitted mission results</p></div><span className="reviewRate">{profile.approved_count + profile.rejected_count > 0 ? Math.round(profile.approved_count / (profile.approved_count + profile.rejected_count) * 100) : 0}%<small>success</small></span></div><div className="reviewMetrics"><div><strong>{profile.approved_count}</strong><span>Approved</span></div><div><strong>{profile.rejected_count}</strong><span>Rejected</span></div><div><strong>{profile.approved_count + profile.rejected_count}</strong><span>Reviewed</span></div></div>{profile.trust_level === "new" && profile.approved_count < 5 ? <p className="accountHint">Complete {5 - profile.approved_count} more approved task{5 - profile.approved_count !== 1 ? "s" : ""} to become a Trusted User.</p> : null}{profile.trust_level === "flagged" ? <p className="accountWarning">Your account has been flagged due to a high rejection rate. Review mission requirements carefully.</p> : null}</section>
-
-        <section className="accountReferralCard"><div className="referralCopy"><span className="accountEyebrow">INVITE YOUR COMMUNITY</span><h3>Refer &amp; earn 2,500 QLT + 10%</h3><p>Code <strong>{profile.referral_code}</strong> · {profile.referral_count} {profile.referral_count === 1 ? "person" : "people"} joined</p><small>Earn 10% of your referrals’ earnings.</small></div><div className="referralActions"><button type="button" onClick={copyCode}>{copied ? "Copied" : "Copy code"}</button><button type="button" onClick={() => { const url = `${window.location.origin}/register?ref=${profile.referral_code}`; if (navigator.share) void navigator.share({ title: "Join Qeixova", text: "Earn QLT by completing missions!", url }).catch(() => {}); else void navigator.clipboard.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }); }}>Share invite</button></div></section>
-
 
       </section></details>
         <nav className="profileTabs" role="tablist" aria-label="Profile timeline">

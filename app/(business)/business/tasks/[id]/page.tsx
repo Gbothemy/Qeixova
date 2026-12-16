@@ -39,6 +39,41 @@ interface Task {
   target_completion_count: number;
   created_at: string;
   campaign_metadata?: { rejectionReason?: string };
+  instructions?: string;
+  steps?: string[];
+  task_link?: string;
+  duration?: string;
+  campaign_goal?: string;
+  target_platforms?: string[];
+  target_professions?: string[];
+  target_interests?: string[];
+  target_states?: string[];
+  total_budget?: number;
+  budget_used?: number;
+  participant_count?: number;
+  campaign_pricing?: Record<string, number | string>;
+  updated_at?: string;
+  approved_at?: string;
+  expires_at?: string;
+}
+
+interface CampaignTransaction {
+  id: number;
+  type: string;
+  amount: number;
+  label: string;
+  status: string;
+  provider?: string;
+  reference?: string;
+  created_at: string;
+}
+
+interface CampaignEvent {
+  id: number;
+  event_type: string;
+  description: string;
+  details?: Record<string, unknown>;
+  created_at: string;
 }
 
 const STATUS_COLORS: Record<string, { bg: string; color: string }> = {
@@ -83,6 +118,8 @@ export default function TaskDetailPage() {
   const [business, setBusiness] = useState<{ name: string } | null>(null);
   const [task, setTask] = useState<Task | null>(null);
   const [completions, setCompletions] = useState<Completion[]>([]);
+  const [transactions, setTransactions] = useState<CampaignTransaction[]>([]);
+  const [events, setEvents] = useState<CampaignEvent[]>([]);
   const [actionLoading, setActionLoading] = useState(false);
   const [reviewingId, setReviewingId] = useState<number | null>(null);
   const [rejecting, setRejecting] = useState<Completion | null>(null);
@@ -95,6 +132,8 @@ export default function TaskDetailPage() {
         if (data) {
           setTask(data.task);
           setCompletions(data.completions);
+          setTransactions(Array.isArray(data.transactions) ? data.transactions : []);
+          setEvents(Array.isArray(data.events) ? data.events : []);
         }
       });
   }, [id]);
@@ -148,6 +187,13 @@ export default function TaskDetailPage() {
   }
 
   const progress = task.target_completion_count > 0 ? Math.min((task.approved_completions / task.target_completion_count) * 100, 100) : 0;
+  const successfulTransactions = transactions.filter((transaction) => transaction.status === "completed");
+  const totalChargedQlt = successfulTransactions.filter((transaction) => transaction.type === "debit").reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
+  const totalRefundedQlt = successfulTransactions.filter((transaction) => transaction.type === "credit").reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
+  const recordedUpdates = events.filter((event) => event.event_type !== "created");
+  const metadata = task.campaign_metadata as (Task["campaign_metadata"] & { objective?: string; targetLocation?: { summary?: string }; selectedPricingLabel?: string; contentType?: string; contentCaption?: string; assetName?: string; pricing?: Record<string, number | string> }) | undefined;
+  const pricing = task.campaign_pricing ?? metadata?.pricing;
+  const formatDateTime = (value?: string | null) => value ? new Date(value).toLocaleString() : "Not recorded";
   const taskStatus = task.status === "pending_review"
     ? { label: "Under Review", color: "#F5A623", bg: "rgba(245,166,35,0.08)", dot: "#F5A623" }
     : task.status === "rejected"
@@ -197,9 +243,11 @@ export default function TaskDetailPage() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))", gap: 10, marginBottom: 20 }}>
           {[
             { label: "Submissions", value: task.total_completions, color: "#4a9eff", icon: "/icon-task.svg" },
+            { label: "People participated", value: Number(task.participant_count ?? task.total_completions), color: "#7c65d1", icon: "/icon-profile.svg" },
             { label: "Approved", value: task.approved_completions, color: "#1AEF22", icon: "/icon-wallet.svg" },
             { label: "Pending", value: task.pending_completions, color: "#F5A623", icon: "/icon-survey.svg" },
             { label: "Rejected", value: task.rejected_completions, color: "#e53e3e", icon: "/icon-app-testing.svg" },
+            { label: "Total charges", value: `${totalChargedQlt.toLocaleString()} QLT`, color: "#F5A623", icon: "/icon-wallet.svg" },
           ].map((item) => (
             <div key={item.label} style={{ background: "var(--qeixova-color-f5-f5-f5)", borderRadius: 14, padding: "14px", border: "1px solid var(--qeixova-color-e9-e9-e9)", position: "relative", overflow: "hidden" }}>
               <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, background: item.color }} />
@@ -224,6 +272,85 @@ export default function TaskDetailPage() {
             <p style={{ fontSize: 11, color: "var(--qeixova-color-44-44-44)", marginTop: 6 }}>{Math.round(progress)}% of target reached</p>
           </div>
         )}
+
+        <section aria-labelledby="mission-record-title" style={{ background: "var(--qeixova-color-f5-f5-f5)", border: "1px solid var(--qeixova-color-e9-e9-e9)", borderRadius: 16, padding: 18, marginBottom: 20 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
+            <div>
+              <p style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: 1, color: "#F5A623", fontWeight: 800, marginBottom: 5 }}>Mission record</p>
+              <h2 id="mission-record-title" style={{ fontSize: 17, color: "var(--qeixova-color-0a-0a-0a)", margin: 0 }}>Full mission details</h2>
+            </div>
+            <span style={{ fontSize: 12, color: "var(--qeixova-color-55-55-55)" }}>{recordedUpdates.length} recorded update{recordedUpdates.length === 1 ? "" : "s"}</span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, marginBottom: 16 }}>
+            {[
+              ["Mission ID", `#${task.id}`],
+              ["Campaign goal", task.campaign_goal || task.category],
+              ["Mission type", task.mission_type || "engagement"],
+              ["Target participants", Number(task.target_completion_count || 0).toLocaleString()],
+              ["People participated", Number(task.participant_count ?? task.total_completions).toLocaleString()],
+              ["Created", formatDateTime(task.created_at)],
+              ["Last mission update", formatDateTime(task.updated_at)],
+              ["Approved / launched", formatDateTime(task.approved_at)],
+              ["Campaign end date", formatDateTime(task.expires_at)],
+              ["Target location", metadata?.targetLocation?.summary || (task.target_states?.length ? task.target_states.join(", ") : "Nationwide")],
+            ].map(([label, value]) => (
+              <div key={label} style={{ padding: "11px 12px", borderRadius: 11, background: "var(--qeixova-color-ee-ee-ee)", border: "1px solid var(--qeixova-color-e9-e9-e9)" }}>
+                <span style={{ display: "block", fontSize: 10, color: "var(--qeixova-color-55-55-55)", marginBottom: 4 }}>{label}</span>
+                <strong style={{ fontSize: 12, color: "var(--qeixova-color-11-11-11)" }}>{value}</strong>
+              </div>
+            ))}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 }}>
+            <div>
+              <h3 style={{ fontSize: 13, color: "var(--qeixova-color-11-11-11)", margin: "0 0 8px" }}>Mission brief</h3>
+              <p style={{ whiteSpace: "pre-wrap", fontSize: 12, color: "var(--qeixova-color-44-44-44)", lineHeight: 1.6, margin: 0 }}>{metadata?.objective || task.instructions || "No mission brief was recorded."}</p>
+              {(metadata?.contentType || metadata?.assetName || metadata?.selectedPricingLabel) && <p style={{ fontSize: 11, color: "var(--qeixova-color-55-55-55)", lineHeight: 1.6, margin: "8px 0 0" }}><strong>Content:</strong> {[metadata.contentType, metadata.assetName, metadata.selectedPricingLabel].filter(Boolean).join(" · ")}</p>}
+              {metadata?.contentCaption && <p style={{ whiteSpace: "pre-wrap", fontSize: 11, color: "var(--qeixova-color-44-44-44)", lineHeight: 1.55, margin: "8px 0 0" }}><strong>Campaign caption:</strong> {metadata.contentCaption}</p>}
+              {task.task_link && <a href={task.task_link} target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", marginTop: 9, color: "#b77900", fontSize: 12, overflowWrap: "anywhere" }}>Open campaign content</a>}
+            </div>
+            <div>
+              <h3 style={{ fontSize: 13, color: "var(--qeixova-color-11-11-11)", margin: "0 0 8px" }}>Required mission steps</h3>
+              {task.steps?.length ? <ol style={{ margin: 0, paddingLeft: 20, color: "var(--qeixova-color-44-44-44)", fontSize: 12, lineHeight: 1.65 }}>{task.steps.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}</ol> : <p style={{ fontSize: 12, color: "var(--qeixova-color-44-44-44)" }}>No steps were recorded.</p>}
+            </div>
+            <div>
+              <h3 style={{ fontSize: 13, color: "var(--qeixova-color-11-11-11)", margin: "0 0 8px" }}>Platforms and audience</h3>
+              <p style={{ fontSize: 12, color: "var(--qeixova-color-44-44-44)", lineHeight: 1.6, margin: 0 }}><strong>Platforms:</strong> {task.target_platforms?.join(", ") || "Not specified"}<br /><strong>Audience:</strong> {task.target_professions?.join(", ") || "Broad audience"}<br /><strong>Interests:</strong> {task.target_interests?.join(", ") || "Broad audience"}</p>
+            </div>
+            <div>
+              <h3 style={{ fontSize: 13, color: "var(--qeixova-color-11-11-11)", margin: "0 0 8px" }}>Budget and charges</h3>
+              <p style={{ fontSize: 12, color: "var(--qeixova-color-44-44-44)", lineHeight: 1.75, margin: 0 }}>
+                <strong>Total charged:</strong> {totalChargedQlt.toLocaleString()} QLT (≈ ₦{Math.round(totalChargedQlt / 10).toLocaleString()})<br />
+                <strong>Refunded:</strong> {totalRefundedQlt.toLocaleString()} QLT (≈ ₦{Math.round(totalRefundedQlt / 10).toLocaleString()})<br />
+                <strong>Net paid:</strong> {Math.max(0, totalChargedQlt - totalRefundedQlt).toLocaleString()} QLT (≈ ₦{Math.round(Math.max(0, totalChargedQlt - totalRefundedQlt) / 10).toLocaleString()})<br />
+                <strong>Budget used:</strong> {Number(task.budget_used || 0).toLocaleString()} QLT<br />
+                <strong>Reserved budget:</strong> {Number(task.total_budget || 0).toLocaleString()} QLT<br />
+                {pricing?.contributorRewardsQlt !== undefined && <><strong>Participant rewards:</strong> {Number(pricing.contributorRewardsQlt).toLocaleString()} QLT<br /></>}
+                {pricing?.commissionAmountQlt !== undefined && <><strong>Platform commission:</strong> {Number(pricing.commissionAmountQlt).toLocaleString()} QLT<br /></>}
+                {pricing?.verificationAmountQlt !== undefined && <><strong>Verification charge:</strong> {Number(pricing.verificationAmountQlt).toLocaleString()} QLT</>}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="transaction-history-title" style={{ background: "var(--qeixova-color-f5-f5-f5)", border: "1px solid var(--qeixova-color-e9-e9-e9)", borderRadius: 16, padding: 18, marginBottom: 20 }}>
+          <h2 id="transaction-history-title" style={{ fontSize: 15, color: "var(--qeixova-color-0a-0a-0a)", margin: "0 0 12px" }}>Payment history</h2>
+          {transactions.length === 0 ? <p style={{ fontSize: 12, color: "var(--qeixova-color-55-55-55)" }}>No campaign wallet transactions were found for this mission.</p> : transactions.map((transaction) => (
+            <div key={transaction.id} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 8, padding: "10px 0", borderTop: "1px solid var(--qeixova-color-e9-e9-e9)" }}>
+              <div><strong style={{ display: "block", fontSize: 12, color: "var(--qeixova-color-11-11-11)" }}>{transaction.label}</strong><span style={{ fontSize: 10, color: "var(--qeixova-color-55-55-55)" }}>{formatDateTime(transaction.created_at)} · {transaction.status} · {transaction.reference || "No reference"}</span></div>
+              <strong style={{ fontSize: 12, color: transaction.type === "credit" ? "#188448" : "#b77900" }}>{transaction.type === "credit" ? "+" : "−"}{Number(transaction.amount).toLocaleString()} QLT</strong>
+            </div>
+          ))}
+        </section>
+
+        <section aria-labelledby="mission-activity-title" style={{ background: "var(--qeixova-color-f5-f5-f5)", border: "1px solid var(--qeixova-color-e9-e9-e9)", borderRadius: 16, padding: 18, marginBottom: 20 }}>
+          <h2 id="mission-activity-title" style={{ fontSize: 15, color: "var(--qeixova-color-0a-0a-0a)", margin: "0 0 12px" }}>Mission activity and updates</h2>
+          {events.length === 0 ? <p style={{ fontSize: 12, color: "var(--qeixova-color-55-55-55)" }}>Earlier activity was not recorded. The mission creation date is shown above.</p> : events.map((event) => (
+            <div key={event.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "10px 0", borderTop: "1px solid var(--qeixova-color-e9-e9-e9)" }}>
+              <strong style={{ fontSize: 12, color: "var(--qeixova-color-11-11-11)" }}>{event.description}</strong>
+              <span style={{ fontSize: 10, color: "var(--qeixova-color-55-55-55)", whiteSpace: "nowrap" }}>{formatDateTime(event.created_at)}</span>
+            </div>
+          ))}
+        </section>
 
         <div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>

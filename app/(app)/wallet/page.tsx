@@ -71,13 +71,21 @@ export default function WalletPage() {
       return;
     }
     setSubmitting(true); setMsg(null);
-    const res = await fetch("/api/wallet/withdraw", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount: Number(amount), bank }) });
-    const data = await res.json();
-    if (res.ok) {
+    try {
+      const res = await fetch("/api/wallet/withdraw", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount: Number(amount), bank }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMsg({ type: "error", text: data.error || "Your withdrawal request could not be submitted. Please try again." });
+        return;
+      }
       setMsg({ type: "success", text: "Withdrawal request submitted! Processing within 24 hours." });
-      setBalance(data.newBalance); setAmount(""); setBank(""); fetchWallet();
-    } else { setMsg({ type: "error", text: data.error || "Something went wrong" }); }
-    setSubmitting(false);
+      if (typeof data.newBalance === "number") setBalance(data.newBalance);
+      setAmount(""); setBank(""); void fetchWallet();
+    } catch {
+      setMsg({ type: "error", text: "Network error. Your withdrawal request could not be submitted. Please try again." });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (loading) return <ContributorLoading label="Loading wallet" detail="Preparing your balance, earnings, and withdrawals." />;
@@ -106,7 +114,7 @@ export default function WalletPage() {
           <span style={{ color: "#F5A623", fontSize: 12, fontWeight: 700 }}>{bonusEarnedQlt.toLocaleString()} bonus QLT</span>
         </div>
         <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
-          {[{ label: "Min. Withdrawal", value: "100,000 QLT" }, { label: "Rate", value: "10 QLT = ₦1" }, { label: "Fee", value: "Free" }].map(item => (
+          {[{ label: "Min. Withdrawal", value: "100,000 QLT" }, { label: "Rate", value: "10 QLT = ₦1" }, { label: "Withdrawal fee", value: "None" }].map(item => (
             <div key={item.label} style={{ flex: 1, background: "var(--qeixova-color-ee-ee-ee)", border: "1px solid var(--qeixova-color-dd-dd-dd)", borderRadius: 12, padding: "10px 8px", textAlign: "center" }}>
               <p style={{ color: "var(--qeixova-color-44-44-44)", fontSize: 10, marginBottom: 3 }}>{item.label}</p>
               <p style={{ color: "var(--qeixova-color-0a-0a-0a)", fontWeight: 700, fontSize: 13 }}>{item.value}</p>

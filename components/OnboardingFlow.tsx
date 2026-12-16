@@ -68,6 +68,7 @@ function StepBar({ current, total }: { current: number; total: number }) {
 export default function OnboardingFlow({ userName, onComplete }: Props) {
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [referralError, setReferralError] = useState("");
 
   // Step 1 — profile
   const [username, setUsername] = useState("");
@@ -89,7 +90,8 @@ export default function OnboardingFlow({ userName, onComplete }: Props) {
 
   const handleFinish = async () => {
     setSaving(true);
-    await fetch("/api/onboarding", {
+    setReferralError("");
+    const response = await fetch("/api/onboarding", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -97,7 +99,12 @@ export default function OnboardingFlow({ userName, onComplete }: Props) {
         interests: interests.slice(0, 5), platforms: [], age_range: ageRange, gender, country, state,
       }),
     });
+    const data = await response.json().catch(() => ({}));
     setSaving(false);
+    if (!response.ok) {
+      setReferralError(data.error || "Your onboarding details could not be saved. Please try again.");
+      return;
+    }
     onComplete();
   };
 
@@ -242,13 +249,14 @@ export default function OnboardingFlow({ userName, onComplete }: Props) {
       {step === 4 && (
         <div style={{ maxWidth: 420, width: "100%", maxHeight: "calc(100dvh - 40px)", overflowY: "auto", margin: "auto" }}>
           <StepBar current={4} total={4} />
-          <h2 style={{ fontSize: 20, fontWeight: 800, color: "var(--qeixova-color-0a-0a-0a)", marginBottom: 4 }}>Have a referral code?</h2>
-          <p style={{ fontSize: 13, color: "var(--qeixova-color-44-44-44)", marginBottom: 24 }}>Optional — enter a code to get a welcome bonus.</p>
+          <h2 style={{ fontSize: 20, fontWeight: 800, color: "var(--qeixova-color-0a-0a-0a)", marginBottom: 4 }}>Have an ambassador code?</h2>
+          <p style={{ fontSize: 13, color: "var(--qeixova-color-44-44-44)", marginBottom: 24 }}>Optional — active ambassadors earn a commission when you complete eligible missions. There is no signup bonus.</p>
 
-          <input type="text" placeholder="ENTER REFERRAL CODE (OPTIONAL)" value={referralCode}
+          <input type="text" placeholder="AMBASSADOR CODE (OPTIONAL)" value={referralCode}
             onChange={e => setReferralCode(e.target.value.toUpperCase())}
             style={{ ...inp, textTransform: "uppercase", letterSpacing: 1 }}
             onFocus={e => (e.target.style.borderColor = "#1AEF22")} onBlur={e => (e.target.style.borderColor = "var(--qeixova-color-dd-dd-dd)")} />
+          {referralError && <p role="alert" style={{ marginTop: 8, color: "#bd3030", fontSize: 12 }}>{referralError}</p>}
 
           <div style={{ display: "flex", gap: 10, marginTop: 24 }}>
             <button onClick={() => setStep(3)} style={{ flex: 1, padding: "13px", borderRadius: 12, border: "1.5px solid var(--qeixova-color-dd-dd-dd)", background: "transparent", color: "var(--qeixova-color-44-44-44)", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>← Back</button>

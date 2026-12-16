@@ -14,7 +14,7 @@ export async function GET() {
 
   const rows = await sql`
     SELECT
-      u.id, u.email, u.full_name, u.avatar_url, u.balance, u.streak, u.referral_code,
+      u.id, u.email, u.full_name, u.avatar_url, u.balance, u.streak,
       u.trust_score, u.daily_earned, u.approved_count, u.rejected_count,
       u.total_earned_qlt, u.bonus_earned_qlt, u.created_at,
       (SELECT COUNT(*)::int FROM creator_follows cf WHERE cf.creator_id = u.id) AS creator_follower_count,
@@ -71,7 +71,6 @@ export async function GET() {
       is_premium: Boolean(user.is_premium),
       balance: user.balance,
       streak: user.streak ?? 0,
-      referral_code: user.referral_code,
       trust_score: user.trust_score ?? 100,
       daily_earned: user.daily_earned ?? 0,
       approved_count: user.approved_count ?? 0,

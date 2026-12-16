@@ -14,8 +14,6 @@ type AccountProfile = {
   total_withdrawn: number;
   total_earned_qlt: number;
   bonus_earned_qlt: number;
-  referral_count: number;
-  referral_code: string;
   approved_count: number;
   rejected_count: number;
   trust_level: string;
@@ -27,7 +25,6 @@ const qlt = (value: unknown) => `${number(value)} QLT`;
 export default function AccountEarningsPage() {
   const [profile, setProfile] = useState<AccountProfile | null>(null);
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -42,29 +39,7 @@ export default function AccountEarningsPage() {
     return () => { active = false; };
   }, []);
 
-  const copyCode = async () => {
-    if (!profile?.referral_code) return;
-    try {
-      await navigator.clipboard.writeText(profile.referral_code);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch { setError("Could not copy the referral code. Please copy it manually."); }
-  };
-
-  const shareInvite = async () => {
-    if (!profile?.referral_code) return;
-    const url = `${window.location.origin}/register?ref=${encodeURIComponent(profile.referral_code)}`;
-    try {
-      if (navigator.share) await navigator.share({ title: "Join Qeixova", text: "Earn QLT by completing missions!", url });
-      else {
-        await navigator.clipboard.writeText(url);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 2000);
-      }
-    } catch { /* The user may dismiss the native share sheet. */ }
-  };
-
-  if (!profile && !error) return <ContributorLoading label="Loading account" detail="Preparing your earnings, mission progress, and referrals." />;
+  if (!profile && !error) return <ContributorLoading label="Loading account" detail="Preparing your earnings and mission progress." />;
 
   const reviewed = Number(profile?.approved_count || 0) + Number(profile?.rejected_count || 0);
   const successRate = reviewed ? Math.round(Number(profile?.approved_count || 0) / reviewed * 100) : 0;
@@ -76,7 +51,6 @@ export default function AccountEarningsPage() {
     { label: "Total Earned", value: qlt(profile?.total_earned), icon: "/icon-wallet.svg" },
     { label: "Withdrawn", value: qlt(profile?.total_withdrawn), icon: "/icon-wallet.svg" },
     { label: "Balance", value: qlt(profile?.balance), icon: "/icon-wallet.svg" },
-    { label: "Referrals", value: number(profile?.referral_count), icon: "/icon-profile.svg" },
   ];
 
   return (
@@ -90,7 +64,7 @@ export default function AccountEarningsPage() {
       {profile ? <div className="accountPageContent">
         <section className="accountOverviewCard">
           <header className="accountSectionHeading">
-            <div><h2>Account overview</h2><p>Your QLT balance, mission progress, and referrals</p></div>
+            <div><h2>Account overview</h2><p>Your QLT balance and mission progress</p></div>
             <Link href="/wallet" className="walletDetailsLink">Wallet details <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 15 15 5M7 5h8v8" /></svg></Link>
           </header>
           <div className="accountMetricGrid">
@@ -112,13 +86,6 @@ export default function AccountEarningsPage() {
           {profile.trust_level === "flagged" ? <p className="accountWarning">Your account has been flagged due to a high rejection rate. Review mission requirements carefully.</p> : null}
         </section>
 
-        <section className="accountReferralCard">
-          <div className="referralCopy"><span className="accountEyebrow">INVITE YOUR COMMUNITY</span><h2>Refer &amp; earn 2,500 QLT + 10%</h2>
-            <p>Code <strong>{profile.referral_code || "Not available"}</strong> · {number(profile.referral_count)} {profile.referral_count === 1 ? "person" : "people"} joined</p>
-            <small>Earn 10% of your referrals’ earnings.</small>
-          </div>
-          <div className="referralActions"><button type="button" onClick={() => void copyCode()}>{copied ? "Copied" : "Copy code"}</button><button type="button" onClick={() => void shareInvite()}>Share invite</button></div>
-        </section>
       </div> : null}
 
       <style jsx>{`

@@ -4,6 +4,7 @@ import { sql } from "@/lib/db";
 import { sendEmailVerificationEmail } from "@/lib/email";
 import { createEmailVerification, ensureEmailVerificationSchema } from "@/lib/emailVerification";
 import { getStartingLevelId } from "@/lib/levels";
+import { findActiveAmbassadorId } from "@/lib/ambassadorReferrals";
 
 function makeReferralCode(name: string): string {
   const prefix = name.slice(0, 4).toUpperCase().replace(/\s/g, "");
@@ -30,6 +31,7 @@ export async function POST(req: NextRequest) {
 
     const cleanEmail = String(email).trim().toLowerCase();
     await ensureEmailVerificationSchema();
+    await findActiveAmbassadorId(""); // Provision the ambassador referral fields before inserting the user.
 
     // A prior attempt may have created an account before the email provider
     // failed. Clear only unverified records so this address can register again.
@@ -42,14 +44,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Referral code is optional
-    let referrerId: number | null = null;
+    // Referral codes only belong to active ambassadors. General user referral
+    // codes no longer attach referrals or earn signup bonuses.
+    let ambassadorId: number | null = null;
     if (referralCode && referralCode.trim()) {
-      const refRows = await sql`SELECT id FROM users WHERE referral_code = ${referralCode.trim().toUpperCase()}`;
-      if (refRows.length === 0) {
-        return NextResponse.json({ error: "Invalid referral code. Please check and try again." }, { status: 400 });
+      ambassadorId = await findActiveAmbassadorId(String(referralCode));
+      if (!ambassadorId) {
+        return NextResponse.json({ error: "This referral code does not belong to an active ambassador." }, { status: 400 });
       }
-      referrerId = refRows[0].id;
     }
 
     const hashed = await bcrypt.hash(password, 10);
@@ -57,8 +59,8 @@ export async function POST(req: NextRequest) {
     const startingLevelId = await getStartingLevelId();
 
     const result = await sql`
-      INSERT INTO users (email, phone, full_name, password, referral_code, referred_by, balance, level, level_id, email_verified)
-      VALUES (${cleanEmail}, ${phone || null}, ${fullName}, ${hashed}, ${myCode}, ${referrerId}, 0, 1, ${startingLevelId}, FALSE)
+      INSERT INTO users (email, phone, full_name, password, referral_code, ambassador_referrer_id, balance, level, level_id, email_verified)
+      VALUES (${cleanEmail}, ${phone || null}, ${fullName}, ${hashed}, ${myCode}, ${ambassadorId}, 0, 1, ${startingLevelId}, FALSE)
       RETURNING id, email, full_name
     `;
 

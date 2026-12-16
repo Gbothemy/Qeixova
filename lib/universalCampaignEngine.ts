@@ -993,6 +993,7 @@ export async function reviewCampaignSubmission(input: {
 
   const submission = submissionRows[0];
   const status = input.action === "approve" ? "approved" : input.action === "reject" ? "rejected" : input.action === "needs_correction" ? "needs_correction" : "disputed";
+  let platformCommissionQlt = 0;
   const reviewed = await sql`
     UPDATE campaign_submissions
     SET status = ${status},
@@ -1024,6 +1025,7 @@ export async function reviewCampaignSubmission(input: {
       Math.round(Number(fee ?? 0) * approvedSlots / totalSlots)
       - Math.round(Number(fee ?? 0) * (approvedSlots - 1) / totalSlots));
     const commissionForSubmission = feeSlice(campaign?.platform_commission);
+    platformCommissionQlt = commissionForSubmission;
     const verificationForSubmission = feeSlice(campaign?.verification_fee);
     const feeForSubmission = commissionForSubmission + verificationForSubmission;
     await sql`
@@ -1065,7 +1067,7 @@ export async function reviewCampaignSubmission(input: {
     `;
   }
 
-  return { ok: true, campaignSubmissionId: Number(submission.id), status };
+  return { ok: true, campaignSubmissionId: Number(submission.id), status, platformCommissionQlt };
 }
 
 export async function openCampaignDispute(input: {

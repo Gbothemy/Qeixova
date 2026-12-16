@@ -196,7 +196,7 @@ export async function sendWithdrawalRequestedEmail(to: string, name: string, amo
         <p style="color:#888;font-size:12px;margin:0 0 4px">To</p>
         <p style="color:#F5F5F5;font-size:13px;margin:0">${bankLabel}</p>
       </div>
-      <p style="color:#555;font-size:12px">Processing within 24 hours. Contact support if not received.</p>
+      <p style="color:#555;font-size:12px">No Qeixova withdrawal fee was deducted. Processing within 24 hours. Contact support if not received.</p>
     </div>
   `);
 }

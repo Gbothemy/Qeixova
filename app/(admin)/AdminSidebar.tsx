@@ -15,6 +15,7 @@ const NAV = [
   { group: "Campaigns", href: "/admin/tasks", label: "Missions", icon: "MS", permission: "campaigns.read" },
   { group: "Campaigns", href: "/admin/completions", label: "Mission proof", icon: "RV", permission: "proofs.read" },
   { group: "Finance", href: "/admin/withdrawals", label: "Withdrawals", icon: "WD", permission: "withdrawals.read" },
+  { group: "Finance", href: "/admin/accounting", label: "Accounting", icon: "AC", permission: "economy.read" },
   { group: "Finance", href: "/admin/config", label: "Economy", icon: "EC", permission: "economy.read" },
   { group: "System", href: "/admin/logs", label: "Audit logs", icon: "LG", permission: "audit.read" },
 ];

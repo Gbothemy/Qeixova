@@ -64,7 +64,7 @@ const AWARENESS_CAPTIONS = [
 ] as const;
 
 /** A permanent, platform-owned mission that every growth partner completes first. */
-export async function ensureAwarenessMission() {
+async function createAwarenessMission() {
   // Registration is often the first path through the application. Ensure the
   // fields used by this platform-owned mission exist before inserting it.
   await ensureUniversalCampaignTaskColumns();
@@ -134,6 +134,18 @@ export async function ensureAwarenessMission() {
     RETURNING id
   `;
   return Number(rows[0].id);
+}
+
+let awarenessMissionSetupPromise: Promise<number> | null = null;
+
+export async function ensureAwarenessMission() {
+  awarenessMissionSetupPromise ??= createAwarenessMission();
+  try {
+    return await awarenessMissionSetupPromise;
+  } catch (error) {
+    awarenessMissionSetupPromise = null;
+    throw error;
+  }
 }
 
 export async function hasApprovedAwarenessMission(userId: number) {

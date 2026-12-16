@@ -19,6 +19,7 @@ interface Task {
   total_completions: number;
   approved_completions: number;
   pending_completions: number;
+  update_count?: number;
   created_at: string;
 }
 
@@ -122,8 +123,9 @@ export default function BusinessTasksPage() {
   }
 
   const summary = [
-    { label: "All campaigns", value: tasks.length, tone: "warning" },
+    { label: "All campaigns", value: pagination.total, tone: "warning" },
     { label: "Active", value: totals.active, tone: "success" },
+    { label: "Updated missions", value: tasks.filter((task) => Number(task.update_count || 0) > 0).length, tone: "warning" },
     { label: "Approved actions", value: totals.approved, tone: "success" },
     { label: "Pending review", value: totals.pending, tone: "warning" },
   ];
@@ -138,7 +140,7 @@ export default function BusinessTasksPage() {
               <div>
                 <p className="businessEyebrow">Campaign Manager</p>
                 <h1 className="businessPageTitle">Campaigns</h1>
-                <p className="businessIdentityLine">{tasks.length} campaigns / {totals.active} active / {totals.pending} pending submissions</p>
+                <p className="businessIdentityLine">{pagination.total} campaigns / {totals.active} active / {totals.pending} pending submissions</p>
               </div>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 10, flexWrap: "wrap" }}>
                 <ThemeToggle />
@@ -167,7 +169,7 @@ export default function BusinessTasksPage() {
               </select>
             </div>
             <div className="businessCampaignTableHead">
-              <span>Campaign</span><span>Status</span><span>Reward</span><span>Results</span><span>Actions</span>
+              <span>Campaign</span><span>Status</span><span>Reward</span><span>Results</span><span>Updates</span><span>Actions</span>
             </div>
             {tasks.length === 0 ? (
               <div className="businessEmptyState">
@@ -190,6 +192,7 @@ export default function BusinessTasksPage() {
                     <span className={`campaignStatus ${status.tone}`}>{status.label}</span>
                     <strong className="campaignReward">{Number(task.reward || 0).toLocaleString()} QLT</strong>
                     <span className="campaignResults">{Number(task.approved_completions || 0)}/{Number(task.total_completions || 0)}</span>
+                    <span className="campaignResults">{Number(task.update_count || 0)} updates</span>
                     <div className="campaignRowActions">
                       <Link href={`/business/tasks/${task.id}`}>View</Link>
                       <button type="button" onClick={()=>void duplicate(task)}>Duplicate</button>

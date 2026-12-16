@@ -67,23 +67,11 @@ export async function GET(req: NextRequest) {
       UPDATE users
       SET email_verified = TRUE, email_verified_at = NOW()
       WHERE id = ${record.account_id}
-      RETURNING id, full_name, email, referred_by
+      RETURNING id, full_name, email
     `;
     await sql`DELETE FROM email_verifications WHERE token = ${token}`;
     if (updated[0]) {
       const user = updated[0];
-      if (user.referred_by) {
-        await sql`UPDATE users SET balance = balance + 2500, bonus_earned_qlt = bonus_earned_qlt + 2500 WHERE id = ${user.referred_by}`;
-        await sql`
-          INSERT INTO transactions (user_id, type, amount, label)
-          VALUES (${user.referred_by}, 'credit', 2500, 'Referral Bonus')
-        `;
-        await sql`UPDATE users SET balance = balance + 1000, bonus_earned_qlt = bonus_earned_qlt + 1000 WHERE id = ${user.id}`;
-        await sql`
-          INSERT INTO transactions (user_id, type, amount, label)
-          VALUES (${user.id}, 'credit', 1000, 'Welcome Bonus')
-        `;
-      }
       await createContributorNotification({
         userId: Number(user.id),
         type: "account_update",

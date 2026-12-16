@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AMBASSADOR_ACTIVATED_EVENT } from "@/lib/useAmbassadorActive";
 
 type Application = { qeixova_name: string; qeixova_username: string; full_name: string; whatsapp_phone: string; status: string };
-type Dashboard = { referralCode: string; referralCount: number; referralEarnings: number };
+type Dashboard = { referralCode: string; referralCount: number; businessReferralCount: number; referralEarnings: number };
 
 export default function AmbassadorPage() {
   const [application, setApplication] = useState<Application | null>(null);
@@ -61,7 +61,8 @@ export default function AmbassadorPage() {
         <div className="ambassadorReferralBox"><code>{dashboard?.referralCode ? `${typeof window !== "undefined" ? window.location.origin : ""}/register?ref=${dashboard.referralCode}` : "Your referral link is being prepared…"}</code><button type="button" onClick={copyReferralLink} disabled={!dashboard?.referralCode}>{copied ? "Copied ✓" : "Copy link"}</button></div>
       </section>
       <section className="ambassadorStatsGrid" aria-label="Ambassador performance">
-        <article><span className="ambassadorStatIcon">↗</span><span className="ambassadorStatLabel">People referred</span><strong>{(dashboard?.referralCount ?? 0).toLocaleString()}</strong><small>Accounts linked to your referral</small></article>
+        <article><span className="ambassadorStatIcon">↗</span><span className="ambassadorStatLabel">Partners referred</span><strong>{(dashboard?.referralCount ?? 0).toLocaleString()}</strong><small>Partners linked to your code</small></article>
+        <article><span className="ambassadorStatIcon">⌂</span><span className="ambassadorStatLabel">Businesses referred</span><strong>{(dashboard?.businessReferralCount ?? 0).toLocaleString()}</strong><small>Businesses linked to your code</small></article>
         <article><span className="ambassadorStatIcon">✦</span><span className="ambassadorStatLabel">Referral earnings</span><strong>{(dashboard?.referralEarnings ?? 0).toLocaleString()} <small>QLT</small></strong><small>Credited from eligible activity</small></article>
         <article><span className="ambassadorStatIcon">◎</span><span className="ambassadorStatLabel">Program status</span><strong className="ambassadorStatActive">Active</strong><small>You can invite partners and businesses</small></article>
       </section>

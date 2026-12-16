@@ -25,6 +25,7 @@ export function adminRoutePermission(pathname: string): string {
   if (pathname.startsWith("/admin/campaigns") || pathname.startsWith("/admin/tasks")) return "campaigns.read";
   if (pathname.startsWith("/admin/completions")) return "proofs.read";
   if (pathname.startsWith("/admin/withdrawals")) return "withdrawals.read";
+  if (pathname.startsWith("/admin/accounting")) return "economy.read";
   if (pathname.startsWith("/admin/logs")) return "audit.read";
   if (pathname.startsWith("/admin/config")) return "economy.read";
   return "dashboard.read";

@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
     userId: session.userId,
     type: "withdrawal_update",
     title: "Withdrawal request received",
-    message: `Your withdrawal request for ${amt.toLocaleString()} QLT is pending review.`,
+    message: `Your withdrawal request for ${amt.toLocaleString()} QLT is pending review. No Qeixova withdrawal fee was deducted.`,
     href: "/wallet",
     dedupeKey: `withdrawal:${withdrawalRows[0].id}:pending`,
     metadata: { transactionId: Number(withdrawalRows[0].id), amount: amt },
@@ -85,5 +85,5 @@ export async function POST(req: NextRequest) {
 
   // Send withdrawal confirmation email (non-blocking)
   sendWithdrawalRequestedEmail(updated[0].email, updated[0].full_name, amt, bankLabel).catch(() => {});
-  return NextResponse.json({ ok: true, newBalance: updated[0].balance });
+  return NextResponse.json({ ok: true, newBalance: updated[0].balance, withdrawalFeeQlt: 0, amountQlt: amt });
 }

@@ -60,7 +60,7 @@ export const legalDocuments = {
       {
         heading: "9. Campaign Payments, Fees, and Refunds",
         body:
-          "Businesses may need to fund campaigns before activation. Qeixova may charge service fees, payment processing fees, commissions, or platform fees. Refund eligibility depends on campaign status, growth partner activity, approvals, disputes, payment errors, and platform policy. Refunds are handled under the Refund Policy.",
+          "Businesses may need to fund campaigns before activation. Qeixova may charge service fees, payment processing fees, commissions, verification fees, or platform fees. The mission verification fee is non-refundable once paid, including when a campaign is cancelled or a refund is requested. Eligible refunds may include unused campaign funds and refundable commission or tax charges, subject to the Refund Policy, campaign activity, and any non-refundable third-party payment fees.",
       },
       {
         heading: "10. Uploaded Content and Intellectual Property",
@@ -191,12 +191,12 @@ export const legalDocuments = {
       {
         heading: "2. Eligible Refunds",
         body:
-          "A campaign owner may be eligible for a full or partial refund where a payment error occurred, a campaign was not activated, growth partners were not assigned, no mission activity started, Qeixova cancelled the campaign before execution, or duplicate payment was verified.",
+          "A campaign owner may be eligible for a partial refund where a payment error occurred, a campaign was not activated, growth partners were not assigned, no mission activity started, Qeixova cancelled the campaign before execution, or duplicate payment was verified. An approved refund may include unused campaign funds and commission or tax charges that are refundable under the campaign terms. Commission or tax already earned on completed activity is not returned.",
       },
       {
         heading: "3. Non-Refundable Cases",
         body:
-          "Refunds may be unavailable or reduced where growth partners have already completed missions, rewards were approved, proof has entered review, campaign resources were used, the campaign owner provided incorrect information, the campaign violated policy, or a third-party payment provider has already charged non-refundable fees.",
+          "The mission verification fee is non-refundable once paid. It covers campaign verification and review work, and remains non-refundable if the campaign is cancelled, withdrawn, unused, or otherwise eligible for a partial refund. Refunds may also be unavailable or reduced where growth partners have completed missions, rewards were approved, proof has entered review, campaign resources were used, the campaign owner provided incorrect information, the campaign violated policy, or a third-party payment provider has charged non-refundable fees.",
       },
       {
         heading: "4. Campaign Credits",

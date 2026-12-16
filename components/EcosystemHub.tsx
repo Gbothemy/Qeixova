@@ -18,7 +18,7 @@ const contributorFlows: Flow[] = [
   { title: "Campaign Participation", description: "Move from instructions to proof submission and pending approval.", steps: ["Read instructions", "Open campaign link", "Upload proof", "Track approval state"], status: "Live", href: "/tasks", accent: "#F5A623" },
   { title: "Wallet & Payments", description: "See balance, pending rewards, withdrawal methods, and history.", steps: ["Review available QLT", "Track pending rewards", "Choose bank account", "Request withdrawal"], status: "Live", href: "/wallet", accent: "#4a9eff" },
   { title: "Reputation & Profile", description: "Trust score, level, badges, platforms, and participation identity.", steps: ["Maintain trust score", "Complete profile", "Build streaks", "Unlock higher missions"], status: "Live", href: "/profile", accent: "#c084fc" },
-  { title: "Referral & Ambassador", description: "Invite growth loops for team earnings and ambassador ranking.", steps: ["Share referral code", "Track invite rewards", "Grow team activity", "Qualify for ambassador access"], status: "Ready", href: "/leaderboard", accent: "#22c55e" },
+  { title: "Ambassador Program", description: "Invite partners and businesses and earn commissions from eligible activity.", steps: ["Activate your ambassador account", "Share your ambassador link", "Track partner and business referrals", "Earn commissions from successful activity"], status: "Ready", href: "/ambassador", accent: "#22c55e" },
   { title: "Community & Education", description: "Learn how to submit stronger proof and follow platform updates.", steps: ["Read mission tips", "Watch platform alerts", "Follow community launches", "Ask support when blocked"], status: "Ready", href: "/dashboard", accent: "#fb7185" },
 ];
 

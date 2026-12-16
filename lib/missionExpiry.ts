@@ -157,7 +157,25 @@ async function backfillMissingMissionExpiries() {
   }
 }
 
+const EXPIRY_MAINTENANCE_COOLDOWN_MS = 30_000;
+let expiryMaintenancePromise: Promise<number> | null = null;
+let expiryMaintenanceLastRun = 0;
+
 export async function expireElapsedMissions() {
+  if (expiryMaintenancePromise) return expiryMaintenancePromise;
+  if (Date.now() - expiryMaintenanceLastRun < EXPIRY_MAINTENANCE_COOLDOWN_MS) return 0;
+
+  expiryMaintenancePromise = runExpiryMaintenance()
+    .then((expiredCount) => {
+      expiryMaintenanceLastRun = Date.now();
+      return expiredCount;
+    })
+    .finally(() => { expiryMaintenancePromise = null; });
+
+  return expiryMaintenancePromise;
+}
+
+async function runExpiryMaintenance() {
   await ensureMissionExpiryColumns();
   await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS scheduled_start_at TIMESTAMPTZ`;
   const due = await sql`UPDATE tasks SET is_active=TRUE, task_status='active', campaign_status='live', approved_at=COALESCE(approved_at,NOW()) WHERE task_status='scheduled' AND scheduled_start_at<=NOW() AND mission_key IS DISTINCT FROM 'qeixova-awareness-verification' RETURNING id`;

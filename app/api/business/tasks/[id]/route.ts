@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBusinessSession } from "@/lib/businessAuth";
 import { sql } from "@/lib/db";
+import { ensureAmbassadorReferralSchema } from "@/lib/ambassadorReferrals";
 import { checkMilestones, creditQLTAndUpdateLevel, updateTrustScore } from "@/lib/missionEngine";
 import { log } from "@/lib/auditLog";
 import { sendMissionApprovedEmail, sendMissionRejectedEmail } from "@/lib/email";
 import { ensureBusinessWalletTables } from "@/lib/businessWallet";
 import { refundUnusedCampaignBudget, reviewCampaignSubmission, transitionCampaignStatus } from "@/lib/universalCampaignEngine";
 import { ensurePremiumSubscriptionTable } from "@/lib/premium";
+import { ensureBusinessCampaignHistory, recordBusinessCampaignEvent } from "@/lib/businessCampaignHistory";
 
 type ProofPlatform = { id: string; label: string; platform: string; rewardQlt: number };
 
@@ -52,6 +54,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const { id } = await params;
   await ensurePremiumSubscriptionTable();
+  await ensureBusinessWalletTables();
+  await ensureBusinessCampaignHistory();
 
   const taskRows = await sql`
     SELECT t.*,
@@ -60,6 +64,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       COUNT(CASE WHEN c.status = 'pending' THEN 1 END)::int AS pending_completions,
       COUNT(CASE WHEN c.status = 'approved' THEN 1 END)::int AS approved_completions,
       COUNT(CASE WHEN c.status = 'rejected' THEN 1 END)::int AS rejected_completions
+      ,COUNT(DISTINCT c.user_id)::int AS participant_count
     FROM tasks t
     LEFT JOIN completions c ON c.task_id = t.id
     WHERE t.id = ${Number(id)} AND t.business_id = ${session.businessId}
@@ -87,7 +92,25 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     };
   });
 
-  return NextResponse.json({ task: taskRows[0], completions: safeCompletions });
+  const taskId = Number(id);
+  const [transactions, events] = await Promise.all([
+    sql`
+      SELECT id, type, amount, label, status, provider, reference, metadata, created_at
+      FROM business_transactions
+      WHERE business_id = ${session.businessId}
+        AND (reference IN (${`QXC-${taskId}`}, ${`QXR-${taskId}`}) OR metadata->>'taskId' = ${String(taskId)})
+      ORDER BY created_at DESC
+    `,
+    sql`
+      SELECT id, event_type, description, details, created_at
+      FROM business_campaign_events
+      WHERE business_id = ${session.businessId} AND task_id = ${taskId}
+      ORDER BY created_at DESC
+      LIMIT 100
+    `,
+  ]);
+
+  return NextResponse.json({ task: taskRows[0], completions: safeCompletions, transactions, events });
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -100,16 +123,23 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   // Verify ownership
   const rows = await sql`SELECT id, title, task_status, total_budget, budget_used FROM tasks WHERE id = ${Number(id)} AND business_id = ${session.businessId}`;
   if (rows.length === 0) return NextResponse.json({ error: "Task not found" }, { status: 404 });
+  await ensureBusinessCampaignHistory();
 
   if (action === "approve" || action === "reject") {
     if (!completionId) return NextResponse.json({ error: "completionId required" }, { status: 400 });
+    await ensureAmbassadorReferralSchema();
 
     const completionRows = await sql`
       SELECT c.*, t.reward, t.mission_type, t.xp_reward, t.title AS task_title,
-             u.email, u.full_name, u.referred_by
+             u.email, u.full_name,
+             partner_ambassador.user_id AS ambassador_referrer_id,
+             business_ambassador.user_id AS business_ambassador_referrer_id
       FROM completions c
       JOIN tasks t ON t.id = c.task_id
       JOIN users u ON u.id = c.user_id
+      LEFT JOIN ambassador_applications partner_ambassador ON partner_ambassador.user_id = u.ambassador_referrer_id AND partner_ambassador.status = 'active'
+      LEFT JOIN businesses business ON business.id = t.business_id
+      LEFT JOIN ambassador_applications business_ambassador ON business_ambassador.user_id = business.ambassador_referrer_id AND business_ambassador.status = 'active'
       WHERE c.id = ${Number(completionId)}
         AND c.task_id = ${Number(id)}
         AND t.business_id = ${session.businessId}
@@ -123,7 +153,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     if (action === "approve") {
       await sql`UPDATE completions SET status = 'approved', rejection_reason = NULL WHERE id = ${Number(completionId)}`;
-      await reviewCampaignSubmission({ completionId: Number(completionId), action: "approve" });
+      const campaignReview = await reviewCampaignSubmission({ completionId: Number(completionId), action: "approve" });
 
       const reward = Number(completion.qlt_awarded ?? completion.reward);
       await sql`
@@ -140,20 +170,30 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
       const { newLevel, leveledUp, levelName } = await creditQLTAndUpdateLevel(completion.user_id, reward);
 
-      if (completion.referred_by) {
+      if (completion.ambassador_referrer_id) {
         const bonus = Math.floor(reward * 0.1);
         if (bonus > 0) {
-          await sql`UPDATE users SET balance = balance + ${bonus}, bonus_earned_qlt = bonus_earned_qlt + ${bonus} WHERE id = ${completion.referred_by}`;
+          await sql`UPDATE users SET balance = balance + ${bonus}, bonus_earned_qlt = bonus_earned_qlt + ${bonus} WHERE id = ${completion.ambassador_referrer_id}`;
           await sql`
             INSERT INTO transactions (user_id, type, amount, label)
-            VALUES (${completion.referred_by}, 'credit', ${bonus}, 'Referral Earnings (10%)')
+            VALUES (${completion.ambassador_referrer_id}, 'credit', ${bonus}, 'Ambassador Earnings (Partner 10%)')
           `;
         }
+      }
+
+      const businessCommission = Math.floor(Number("platformCommissionQlt" in campaignReview ? campaignReview.platformCommissionQlt : 0) * 0.15);
+      if (completion.business_ambassador_referrer_id && businessCommission > 0) {
+        await sql`UPDATE users SET balance = balance + ${businessCommission}, bonus_earned_qlt = bonus_earned_qlt + ${businessCommission} WHERE id = ${completion.business_ambassador_referrer_id}`;
+        await sql`
+          INSERT INTO transactions (user_id, type, amount, label)
+          VALUES (${completion.business_ambassador_referrer_id}, 'credit', ${businessCommission}, 'Ambassador Earnings (Business 15%)')
+        `;
       }
 
       const { trustScore } = await updateTrustScore(completion.user_id);
       const { awarded: milestones } = await checkMilestones(completion.user_id);
       await log(completion.user_id, "mission_approved", { completionId, reward, newLevel, leveledUp, levelName, trustScore }, "completion", Number(completionId));
+      await recordBusinessCampaignEvent({ businessId: session.businessId, taskId: Number(id), type: "submission_approved", description: "A participant submission was approved", details: { completionId: Number(completionId), rewardQlt: reward } });
       sendMissionApprovedEmail(completion.email, completion.full_name, completion.task_title, reward).catch(() => {});
 
       return NextResponse.json({ ok: true, message: "Approved", trustScore, milestones });
@@ -176,6 +216,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       await log(completion.user_id, "fraud_flagged", { reason: "trust_score_below_30", trustScore }, "user", completion.user_id);
     }
     await log(completion.user_id, "mission_rejected", { completionId, reason, trustScore }, "completion", Number(completionId));
+    await recordBusinessCampaignEvent({ businessId: session.businessId, taskId: Number(id), type: "submission_rejected", description: "A participant submission was rejected", details: { completionId: Number(completionId), reason } });
     sendMissionRejectedEmail(completion.email, completion.full_name, completion.task_title, reason).catch(() => {});
 
     return NextResponse.json({ ok: true, message: "Rejected", trustScore });
@@ -183,6 +224,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   if (action === "pause") {
     await sql`UPDATE tasks SET is_active = false, task_status = 'paused' WHERE id = ${Number(id)}`;
+    await recordBusinessCampaignEvent({ businessId: session.businessId, taskId: Number(id), type: "paused", description: "Mission paused" });
     const campaignRows = await sql`SELECT id FROM campaigns WHERE task_id = ${Number(id)} LIMIT 1`;
     if (campaignRows.length) await transitionCampaignStatus({ campaignId: Number(campaignRows[0].id), nextStatus: "paused" });
   } else if (action === "resume") {
@@ -190,6 +232,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return NextResponse.json({ error: "This campaign cannot be resumed yet" }, { status: 409 });
     }
     await sql`UPDATE tasks SET is_active = true, task_status = 'active' WHERE id = ${Number(id)}`;
+    await recordBusinessCampaignEvent({ businessId: session.businessId, taskId: Number(id), type: "resumed", description: "Mission resumed" });
     const campaignRows = await sql`SELECT id FROM campaigns WHERE task_id = ${Number(id)} LIMIT 1`;
     if (campaignRows.length) await transitionCampaignStatus({ campaignId: Number(campaignRows[0].id), nextStatus: "live" });
   } else if (action === "delete") {
@@ -213,6 +256,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       await sql`UPDATE campaigns SET status = 'closed', updated_at = NOW() WHERE id = ${Number(campaignRows[0].id)}`;
     }
     await sql`UPDATE tasks SET is_active = false, task_status = 'deleted' WHERE id = ${Number(id)}`;
+    await recordBusinessCampaignEvent({ businessId: session.businessId, taskId: Number(id), type: "deleted", description: "Mission deleted", details: { refundedQlt: refund } });
   } else {
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });
   }

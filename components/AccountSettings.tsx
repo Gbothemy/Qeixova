@@ -34,7 +34,7 @@ const categories: Category[] = [
     { title: "Terms of service", detail: "Read the rules and terms for the platform.", icon: "/icon-terms.svg", action: "terms" },
   ] },
   { id: "notifications", label: "Notifications", description: "Choose which activity and account updates you receive.", options: [
-    { title: "Notification preferences", detail: "Manage task alerts, rewards, referrals, and summaries.", icon: "/icon-notifications.svg", action: "notifications" },
+    { title: "Notification preferences", detail: "Manage task, reward, ambassador, and summary alerts.", icon: "/icon-notifications.svg", action: "notifications" },
   ] },
   { id: "accessibility", label: "Accessibility, display, and languages", description: "Adjust how Qeixova looks and feels on this device.", options: [
     { title: "Display preferences", detail: "Change the appearance of the app.", icon: "/icon-settings.svg", href: "#display" },
@@ -51,7 +51,7 @@ const categories: Category[] = [
 const preferences: { key: keyof Preferences; label: string; detail: string }[] = [
   { key: "task_alerts", label: "New task alerts", detail: "When new tasks are available" },
   { key: "reward_updates", label: "Reward updates", detail: "When you earn rewards" },
-  { key: "referral_alerts", label: "Referral alerts", detail: "When someone joins using your code" },
+  { key: "referral_alerts", label: "Ambassador alerts", detail: "When someone joins through an ambassador link" },
   { key: "weekly_summary", label: "Weekly summary", detail: "A weekly activity and earnings recap" },
 ];
 

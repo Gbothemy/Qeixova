@@ -967,6 +967,8 @@ export default function NewCampaignPage() {
   const [policyAccepted, setPolicyAccepted] = useState(false);
   const [success, setSuccess] = useState(false);
   const [draftReady, setDraftReady] = useState(false);
+  const [exitPromptOpen, setExitPromptOpen] = useState(false);
+  const [exitDestination, setExitDestination] = useState("/business/tasks");
   const [scheduledStartAt, setScheduledStartAt] = useState("");
   const skipCategorySyncRef = useRef(false);
   const lastStepIndexRef = useRef(stepIndex);
@@ -1260,22 +1262,49 @@ export default function NewCampaignPage() {
       const destination = new URL(link.href, window.location.href);
       if (destination.href === window.location.href) return;
 
-      saveDraft();
-      const shouldLeave = window.confirm("Your campaign draft has been autosaved. Leave this page?");
-      if (!shouldLeave) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
+      event.preventDefault();
+      event.stopPropagation();
+      setExitDestination(`${destination.pathname}${destination.search}${destination.hash}`);
+      setExitPromptOpen(true);
+    };
+
+    // App Router navigations can happen through browser Back without an anchor click.
+    // Keep the current entry available and route that exit through the same draft choice.
+    window.history.pushState({ qeixovaCampaignDraftGuard: true }, "", window.location.href);
+    const onPopState = () => {
+      window.history.pushState({ qeixovaCampaignDraftGuard: true }, "", window.location.href);
+      setExitDestination("/business/tasks");
+      setExitPromptOpen(true);
     };
 
     window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("popstate", onPopState);
     document.addEventListener("click", onDocumentClick, true);
 
     return () => {
       window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("popstate", onPopState);
       document.removeEventListener("click", onDocumentClick, true);
     };
   }, [saveDraft, shouldGuardExit]);
+
+  const leaveWithDraft = () => {
+    saveDraft();
+    setExitPromptOpen(false);
+    router.push(exitDestination);
+  };
+
+  const discardAndLeave = () => {
+    if (draftStorageKey) {
+      try {
+        window.localStorage.removeItem(draftStorageKey);
+      } catch {
+        // The user can still leave if browser storage is unavailable.
+      }
+    }
+    setExitPromptOpen(false);
+    router.push(exitDestination);
+  };
 
   useEffect(() => {
     if (lastStepIndexRef.current === stepIndex) return;
@@ -2295,6 +2324,22 @@ export default function NewCampaignPage() {
         </section>
       </main>
       <BusinessBottomNav />
+      {exitPromptOpen && (
+        <div className="draftExitOverlay" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setExitPromptOpen(false);
+        }}>
+          <section className="draftExitDialog" role="dialog" aria-modal="true" aria-labelledby="draft-exit-title" aria-describedby="draft-exit-description">
+            <p className="eyebrow">Campaign in progress</p>
+            <h2 id="draft-exit-title">Save your campaign before leaving?</h2>
+            <p id="draft-exit-description">Your changes are saved as a draft automatically. You can keep the draft and return later, or discard everything you have entered.</p>
+            <div className="draftExitActions">
+              <button type="button" className="primaryButton" onClick={leaveWithDraft}>Save draft and leave</button>
+              <button type="button" className="draftDiscardButton" onClick={discardAndLeave}>Discard campaign</button>
+              <button type="button" className="secondaryButton" onClick={() => setExitPromptOpen(false)}>Continue editing</button>
+            </div>
+          </section>
+        </div>
+      )}
       <style jsx>{pageStyles}</style>
     </>
   );
@@ -2528,6 +2573,13 @@ function CampaignPreview({
 }
 
 const pageStyles = `
+.draftExitOverlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:rgba(10,18,13,.58);backdrop-filter:blur(4px)}
+.draftExitDialog{width:min(100%,480px);padding:28px;border:1px solid #dce7df;border-radius:22px;background:#fff;box-shadow:0 24px 80px rgba(0,0,0,.24)}
+.draftExitDialog h2{margin:8px 0 10px;color:#14271b;font-size:clamp(22px,4vw,30px);line-height:1.15}
+.draftExitDialog>p:not(.eyebrow){margin:0;color:#5c6d61;line-height:1.6}
+.draftExitActions{display:grid;gap:10px;margin-top:24px}
+.draftExitActions button{min-height:48px}
+.draftDiscardButton{border:1px solid #f0d4d0;border-radius:12px;background:#fff;color:#b42318;font-weight:700;cursor:pointer}
   :global(body) {
     background: var(--qeixova-color-f8-f7-f7);
     color: var(--qeixova-color-08-08-08);

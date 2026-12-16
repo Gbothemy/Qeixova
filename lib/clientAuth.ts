@@ -17,7 +17,6 @@ type AuthMeUser = {
   progressPct?: number;
   qltToNextLevel?: number;
   canWithdraw?: boolean;
-  referral_code: string;
   creator_follower_count?: number;
   creator_following_count?: number;
   nextLevel?: { number: number; name: string; minQlt: number; emoji: string } | null;

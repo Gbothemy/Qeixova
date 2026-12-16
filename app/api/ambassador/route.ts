@@ -2,43 +2,30 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { hasApprovedAwarenessMission } from "@/lib/awarenessMission";
-
-async function ensureApplicationsTable() {
-  await sql`CREATE TABLE IF NOT EXISTS ambassador_applications (
-    id SERIAL PRIMARY KEY,
-    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-    qeixova_name TEXT NOT NULL,
-    qeixova_username TEXT NOT NULL,
-    full_name TEXT NOT NULL,
-    whatsapp_phone TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`;
-  await sql`ALTER TABLE ambassador_applications ADD COLUMN IF NOT EXISTS qeixova_name TEXT`;
-  await sql`ALTER TABLE ambassador_applications ADD COLUMN IF NOT EXISTS qeixova_username TEXT`;
-}
+import { ensureAmbassadorReferralSchema } from "@/lib/ambassadorReferrals";
 
 export async function GET() {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  await ensureApplicationsTable();
+  await ensureAmbassadorReferralSchema();
   const [approved, applications] = await Promise.all([
     hasApprovedAwarenessMission(session.userId),
     sql`SELECT qeixova_name, qeixova_username, full_name, whatsapp_phone, status FROM ambassador_applications WHERE user_id = ${session.userId} LIMIT 1`,
   ]);
   const application = applications[0] ?? null;
-  const [account, referralCount, earnings] = application ? await Promise.all([
+  const [account, referralCount, businessReferralCount, earnings] = application ? await Promise.all([
     sql`SELECT referral_code FROM users WHERE id = ${session.userId} LIMIT 1`,
-    sql`SELECT COUNT(*)::int AS count FROM users WHERE referred_by = ${session.userId}`,
-    sql`SELECT COALESCE(SUM(amount), 0)::int AS total FROM transactions WHERE user_id = ${session.userId} AND type = 'credit' AND label ILIKE '%Referral Earnings%'`,
-  ]) : [[], [], []];
+    sql`SELECT COUNT(*)::int AS count FROM users WHERE ambassador_referrer_id = ${session.userId}`,
+    sql`SELECT COUNT(*)::int AS count FROM businesses WHERE ambassador_referrer_id = ${session.userId}`,
+    sql`SELECT COALESCE(SUM(amount), 0)::int AS total FROM transactions WHERE user_id = ${session.userId} AND type = 'credit' AND label ILIKE 'Ambassador Earnings (%'`,
+  ]) : [[], [], [], []];
   return NextResponse.json({
     eligible: approved,
     application: application ? { ...application, status: "active" } : null,
     dashboard: application ? {
       referralCode: account[0]?.referral_code ?? "",
       referralCount: Number(referralCount[0]?.count ?? 0),
+      businessReferralCount: Number(businessReferralCount[0]?.count ?? 0),
       referralEarnings: Number(earnings[0]?.total ?? 0),
     } : null,
   });
@@ -57,7 +44,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    await ensureApplicationsTable();
+    await ensureAmbassadorReferralSchema();
     if (!await hasApprovedAwarenessMission(session.userId)) return NextResponse.json({ error: "Complete and get approval for your welcome mission before applying." }, { status: 403 });
 
     const rows = await sql`INSERT INTO ambassador_applications (user_id, qeixova_name, qeixova_username, full_name, whatsapp_phone, status)

@@ -8,6 +8,7 @@ import { reviewCampaignSubmission } from "@/lib/universalCampaignEngine";
 import { createBusinessNotification } from "@/lib/businessNotifications";
 import { createContributorNotification } from "@/lib/contributorNotifications";
 import { getAdminContext, logAdminAction } from "@/lib/adminPlatform";
+import { ensureAmbassadorReferralSchema } from "@/lib/ambassadorReferrals";
 
 async function ensureCompletionRewardReleaseSchema() {
   await sql`ALTER TABLE completions ADD COLUMN IF NOT EXISTS reward_released_at TIMESTAMPTZ`;
@@ -54,6 +55,7 @@ export async function PATCH(req: NextRequest) {
   if (!await checkAdminAuth(req,"proofs.manage")) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   await ensureCompletionRewardReleaseSchema();
+  await ensureAmbassadorReferralSchema();
 
   const { completionId, action, rejectionReason } = await req.json();
   if (!completionId || !["approve", "reject"].includes(action)) {
@@ -62,10 +64,15 @@ export async function PATCH(req: NextRequest) {
 
   const rows = await sql`
     SELECT c.*, t.reward, t.mission_type, t.xp_reward, t.title AS task_title, t.business_id,
-           u.referred_by, u.balance AS current_balance
+           partner_ambassador.user_id AS ambassador_referrer_id,
+           business_ambassador.user_id AS business_ambassador_referrer_id,
+           u.balance AS current_balance
     FROM completions c
     JOIN tasks t ON t.id = c.task_id
     JOIN users u ON u.id = c.user_id
+    LEFT JOIN ambassador_applications partner_ambassador ON partner_ambassador.user_id = u.ambassador_referrer_id AND partner_ambassador.status = 'active'
+    LEFT JOIN businesses business ON business.id = t.business_id
+    LEFT JOIN ambassador_applications business_ambassador ON business_ambassador.user_id = business.ambassador_referrer_id AND business_ambassador.status = 'active'
     WHERE c.id = ${completionId}
   `;
   if (rows.length === 0) return NextResponse.json({ error: "Completion not found" }, { status: 404 });
@@ -92,7 +99,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Only pending submissions can be approved" }, { status: 409 });
     }
 
-    await reviewCampaignSubmission({ completionId: Number(completionId), action: "approve" });
+    const campaignReview = await reviewCampaignSubmission({ completionId: Number(completionId), action: "approve" });
 
     const reward = Number(completion.qlt_awarded ?? completion.reward);
       // 1. Credit QLT balance + daily_earned
@@ -114,18 +121,27 @@ export async function PATCH(req: NextRequest) {
       const { newLevel, leveledUp, levelName, badgeEmoji } = await creditQLTAndUpdateLevel(completion.user_id, reward);
 
       // 4. Referral bonus (10%)
-      if (completion.referred_by) {
+      if (completion.ambassador_referrer_id) {
         const bonus = Math.floor(reward * 0.1);
         if (bonus > 0) {
-          await sql`UPDATE users SET balance = balance + ${bonus} WHERE id = ${completion.referred_by}`;
+          await sql`UPDATE users SET balance = balance + ${bonus}, bonus_earned_qlt = bonus_earned_qlt + ${bonus} WHERE id = ${completion.ambassador_referrer_id}`;
           await sql`
             INSERT INTO transactions (user_id, type, amount, label)
-            VALUES (${completion.referred_by}, 'credit', ${bonus}, 'Referral Earnings (10%)')
+            VALUES (${completion.ambassador_referrer_id}, 'credit', ${bonus}, 'Ambassador Earnings (Partner 10%)')
           `;
-          await log(completion.referred_by, "referral_bonus", {
+          await log(completion.ambassador_referrer_id, "referral_bonus", {
             fromUserId: completion.user_id, completionId, bonus,
           }, "completion", completionId);
         }
+      }
+
+      const businessCommission = Math.floor(Number("platformCommissionQlt" in campaignReview ? campaignReview.platformCommissionQlt : 0) * 0.15);
+      if (completion.business_ambassador_referrer_id && businessCommission > 0) {
+        await sql`UPDATE users SET balance = balance + ${businessCommission}, bonus_earned_qlt = bonus_earned_qlt + ${businessCommission} WHERE id = ${completion.business_ambassador_referrer_id}`;
+        await sql`
+          INSERT INTO transactions (user_id, type, amount, label)
+          VALUES (${completion.business_ambassador_referrer_id}, 'credit', ${businessCommission}, 'Ambassador Earnings (Business 15%)')
+        `;
       }
 
       // 5. Update trust score

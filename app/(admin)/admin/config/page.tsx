@@ -6,9 +6,6 @@ interface History { id:number; config_key:string; old_value:string; new_value:st
 
 const LABELS: Record<string, string> = {
   max_submissions_per_hour:   "Max Submissions / Hour",
-  referral_bonus_qlt:         "Referral Bonus (QLT)",
-  referral_welcome_qlt:       "Welcome Bonus (QLT)",
-  referral_earnings_pct:      "Referral Earnings %",
   min_withdrawal_qlt:         "Min Withdrawal (QLT)",
   platform_fee_pct:           "Platform Fee %",
   trust_score_flag_threshold: "Trust Score Flag Threshold",

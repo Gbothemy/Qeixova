@@ -13,14 +13,14 @@ export async function GET() {
     await ensureCreatorSchema();
     await ensurePremiumSubscriptionTable();
 
-    const [userRows, taskRows, earnRows, withdrawRows, referralRows, milestoneRows, creatorCounts, creatorPosts, creatorReplies, creatorReposts] = await Promise.all([
+    const [userRows, taskRows, earnRows, withdrawRows, milestoneRows, creatorCounts, creatorPosts, creatorReplies, creatorReposts] = await Promise.all([
       sql`
         SELECT
           u.id, u.email, u.full_name, u.phone, u.bio, u.avatar_url, u.website, u.location, u.occupation, u.balance, u.streak,
           COALESCE(l.level_number, u.level, 0) AS level,
           l.name AS level_name,
           l.badge_color,
-          u.referral_code, u.created_at, u.trust_level, u.approved_count,
+          u.created_at, u.trust_level, u.approved_count,
           u.rejected_count, u.trust_score, u.xp, u.total_earned_qlt, u.bonus_earned_qlt,
           EXISTS (
             SELECT 1 FROM contributor_premium_subscriptions ps
@@ -45,9 +45,6 @@ export async function GET() {
 
       // Total QLT withdrawn
       sql`SELECT COALESCE(SUM(amount), 0)::int AS total FROM transactions WHERE user_id = ${session.userId} AND type = 'debit' AND status IN ('pending', 'processing', 'completed')`,
-
-      // Referral count
-      sql`SELECT COUNT(*)::int AS count FROM users WHERE referred_by = ${session.userId}`,
 
       // Milestone count
       sql`SELECT COUNT(*)::int AS count FROM user_milestones WHERE user_id = ${session.userId}`,
@@ -97,7 +94,6 @@ export async function GET() {
         tasks_today:       taskRows[0]?.today ?? 0,
         total_earned:      earnRows[0]?.total ?? 0,
         total_withdrawn:   withdrawRows[0]?.total ?? 0,
-        referral_count:    referralRows[0]?.count ?? 0,
         milestones_claimed: milestoneRows[0]?.count ?? 0,
       },
     });

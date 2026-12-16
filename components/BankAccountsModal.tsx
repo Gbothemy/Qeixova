@@ -37,8 +37,13 @@ export default function BankAccountsModal({ onClose }: Props) {
   const fetchAccounts = () => {
     setLoading(true);
     fetch("/api/bank-accounts")
-      .then((r) => r.json())
-      .then((d) => { if (d.accounts) setAccounts(d.accounts); })
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error || "Bank accounts could not be loaded.");
+        setAccounts(Array.isArray(data.accounts) ? data.accounts : []);
+        setError("");
+      })
+      .catch((reason) => setError(reason instanceof Error ? reason.message : "Bank accounts could not be loaded."))
       .finally(() => setLoading(false));
   };
 
@@ -54,20 +59,22 @@ export default function BankAccountsModal({ onClose }: Props) {
       setError("Account number must be exactly 10 digits."); return;
     }
     setSubmitting(true);
-    const res = await fetch("/api/bank-accounts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
-    const data = await res.json();
-    setSubmitting(false);
-    if (res.ok) {
+    try {
+      const res = await fetch("/api/bank-accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to add account.");
       setSuccess("Account added successfully!");
       setForm({ bankName: "", accountNumber: "", accountName: "" });
       fetchAccounts();
       setTimeout(() => { setSuccess(""); setView("list"); }, 1200);
-    } else {
-      setError(data.error || "Failed to add account.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Bank account could not be added. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
   };
 

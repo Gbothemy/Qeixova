@@ -102,16 +102,19 @@ export default function BusinessWalletPage() {
     event.preventDefault();
     setFunding(true);
     setMessage(null);
+    try {
+      const res = await fetch("/api/business/wallet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: Number(amount) }),
+      });
+      const data = await res.json().catch(() => ({}));
 
-    const res = await fetch("/api/business/wallet", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ amount: Number(amount) }),
-    });
-    const data = await res.json().catch(() => ({}));
-
-    if (res.ok) {
-      if (typeof data.authorizationUrl === "string" && data.authorizationUrl.startsWith("http")) {
+      if (!res.ok) {
+        setMessage({ type: "error", text: data.error || "Could not fund wallet. Please try again." });
+        return;
+      }
+      if (typeof data.authorizationUrl === "string" && /^https?:\/\//i.test(data.authorizationUrl)) {
         setMessage({ type: "success", text: "Redirecting to Flutterwave checkout..." });
         window.location.assign(data.authorizationUrl);
         return;
@@ -119,10 +122,11 @@ export default function BusinessWalletPage() {
       setMessage({ type: "error", text: "Flutterwave created the checkout but did not return a payment link. Please try again." });
       if (typeof data.balance === "number") setBalance(data.balance);
       loadWallet();
-    } else {
-      setMessage({ type: "error", text: data.error || "Could not fund wallet" });
+    } catch {
+      setMessage({ type: "error", text: "Network error. Could not start wallet funding. Please try again." });
+    } finally {
+      setFunding(false);
     }
-    setFunding(false);
   };
 
   if (!business || loading) {

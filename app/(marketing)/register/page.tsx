@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -98,6 +98,11 @@ export default function RegisterPage() {
 
   // Signup fields
   const [form, setForm] = useState({ fullName:"", email:"", password:"", confirmPassword:"", country:"Nigeria", state:"" });
+  const [ambassadorReferralCode, setAmbassadorReferralCode] = useState("");
+
+  useEffect(() => {
+    setAmbassadorReferralCode(new URLSearchParams(window.location.search).get("ref")?.trim().toUpperCase() ?? "");
+  }, []);
 
   // Business onboarding
   const [bizCategory, setBizCategory] = useState("");
@@ -126,7 +131,7 @@ export default function RegisterPage() {
       if (accountType === "business") {
         const res = await fetch("/api/business/register", {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({ name:form.fullName, email:form.email, password:form.password, industry:bizCategory }),
+        body: JSON.stringify({ name:form.fullName, email:form.email, password:form.password, industry:bizCategory, referralCode:ambassadorReferralCode }),
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok) { setVerifyNotice("Verification email sent. Check your inbox and spam folder, then verify your email before signing in."); setScreen(data.requiresVerification ? "verify" : "onboard"); setOnboardStep(1); }
@@ -135,7 +140,7 @@ export default function RegisterPage() {
       } else {
         const res = await fetch("/api/auth/register", {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({ fullName:form.fullName, email:form.email, password:form.password }),
+        body: JSON.stringify({ fullName:form.fullName, email:form.email, password:form.password, referralCode:ambassadorReferralCode }),
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok) { setVerifyNotice("Verification email sent. Check your inbox and spam folder, then verify your email before signing in."); setScreen(data.requiresVerification ? "verify" : "onboard"); setOnboardStep(1); }

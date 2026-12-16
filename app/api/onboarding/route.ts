@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { canonicalizeInterests } from "@/lib/interestTaxonomy";
+import { findActiveAmbassadorId } from "@/lib/ambassadorReferrals";
 
 async function ensureBankAccountsTable() {
   await sql`
@@ -68,27 +69,12 @@ export async function POST(req: NextRequest) {
     WHERE id = ${session.userId}
   `;
 
-  // Apply referral code if provided and user has no referrer yet
+  // Record an ambassador referral only. There are no general referral or
+  // signup bonuses; ambassadors earn commissions from eligible approved work.
   if (referralCode && referralCode.trim()) {
-    const refRows = await sql`SELECT id FROM users WHERE referral_code = ${referralCode.trim().toUpperCase()}`;
-    if (refRows.length > 0) {
-      const referrerId = refRows[0].id;
-      const userRows = await sql`SELECT referred_by FROM users WHERE id = ${session.userId}`;
-      if (!userRows[0]?.referred_by) {
-        await sql`UPDATE users SET referred_by = ${referrerId} WHERE id = ${session.userId}`;
-        await sql`UPDATE users SET balance = balance + 2500, bonus_earned_qlt = bonus_earned_qlt + 2500 WHERE id = ${referrerId}`;
-        await sql`
-          INSERT INTO transactions (user_id, type, amount, label)
-          VALUES (${referrerId}, 'credit', 2500, 'Referral Bonus')
-        `;
-        // New user gets 1000 QLT welcome bonus when referred
-        await sql`UPDATE users SET balance = balance + 1000, bonus_earned_qlt = bonus_earned_qlt + 1000 WHERE id = ${session.userId}`;
-        await sql`
-          INSERT INTO transactions (user_id, type, amount, label)
-          VALUES (${session.userId}, 'credit', 1000, 'Welcome Bonus')
-        `;
-      }
-    }
+    const ambassadorId = await findActiveAmbassadorId(String(referralCode));
+    if (!ambassadorId) return NextResponse.json({ error: "This referral code does not belong to an active ambassador." }, { status: 400 });
+    await sql`UPDATE users SET ambassador_referrer_id = ${ambassadorId} WHERE id = ${session.userId} AND ambassador_referrer_id IS NULL`;
   }
 
   // Mark onboarding complete

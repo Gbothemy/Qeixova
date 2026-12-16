@@ -18,9 +18,10 @@ export async function refundUnusedCampaignBudget(input: { campaignId: number; bu
             - COALESCE((
               SELECT SUM(ct.amount) FROM campaign_transactions ct
               WHERE ct.campaign_id = c.id
-                AND ct.transaction_type IN ('platform_commission', 'verification_fee')
+                AND ct.transaction_type = 'platform_commission'
                 AND ct.status = 'completed'
             ), 0)
+            - COALESCE(c.verification_fee, 0)
             - COALESCE(cw.refunded_amount, 0)
         )::int AS refundable
       FROM campaigns c

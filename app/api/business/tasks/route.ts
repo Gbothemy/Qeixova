@@ -13,6 +13,7 @@ import {
 } from "@/lib/universalCampaignEngine";
 import { canonicalizeInterests } from "@/lib/interestTaxonomy";
 import { expireElapsedMissions } from "@/lib/missionExpiry";
+import { ensureBusinessCampaignHistory, recordBusinessCampaignEvent } from "@/lib/businessCampaignHistory";
 
 export async function GET(req: NextRequest) {
   const session = await getBusinessSession();
@@ -26,6 +27,7 @@ export async function GET(req: NextRequest) {
   const searchLike = `%${search}%`;
   const statusLike = status === "active" ? "active" : status;
   await expireElapsedMissions();
+  await ensureBusinessCampaignHistory();
 
   const [tasks, countRows] = await Promise.all([sql`
     SELECT
@@ -35,6 +37,7 @@ export async function GET(req: NextRequest) {
       COUNT(CASE WHEN c.status = 'pending'  THEN 1 END)::int AS pending_completions,
       COUNT(CASE WHEN c.status = 'approved' THEN 1 END)::int AS approved_completions,
       COUNT(CASE WHEN c.status = 'rejected' THEN 1 END)::int AS rejected_completions
+      ,(SELECT COUNT(*)::int FROM business_campaign_events e WHERE e.business_id = t.business_id AND e.task_id = t.id AND e.event_type <> 'created') AS update_count
     FROM tasks t
     LEFT JOIN completions c ON c.task_id = t.id
     WHERE t.business_id = ${session.businessId}
@@ -93,6 +96,7 @@ export async function POST(req: NextRequest) {
 
   await ensureBusinessWalletTables();
   await ensureUniversalCampaignTables();
+  await ensureBusinessCampaignHistory();
   const reservedBudgetRows = await sql`
     UPDATE businesses
     SET balance = balance - ${resolvedBudget}
@@ -151,7 +155,7 @@ export async function POST(req: NextRequest) {
   };
 
   try {
-    const result = await sql`
+  const result = await sql`
     INSERT INTO tasks (
       title, category, reward, duration, icon, color,
       instructions, steps, proof_type, proof_label, max_screenshots,
@@ -177,6 +181,14 @@ export async function POST(req: NextRequest) {
     )
     RETURNING id
   `;
+
+  await recordBusinessCampaignEvent({
+    businessId: session.businessId,
+    taskId: Number(result[0].id),
+    type: "created",
+    description: "Mission created and submitted for review",
+    details: { title: title.trim(), budgetQlt: resolvedBudget, targetParticipants: targetCount },
+  });
 
   await sql`
     INSERT INTO business_transactions (business_id, type, amount, label, status, provider, reference, metadata)
