@@ -41,8 +41,8 @@ export async function PATCH(request: NextRequest) {
     const body = payload as Record<string, unknown>;
 
     if (body.action === "password") {
-      if (String(body.newPassword || "").length < 8) {
-        return NextResponse.json({ error: "New password must be at least 8 characters" }, { status: 400 });
+      if (typeof body.newPassword !== "string" || body.newPassword.length < 12) {
+        return NextResponse.json({ error: "New password must be at least 12 characters" }, { status: 400 });
       }
       const rows = await sql`SELECT password FROM businesses WHERE id = ${session.businessId}`;
       if (!rows[0] || !await bcrypt.compare(String(body.currentPassword || ""), rows[0].password)) {

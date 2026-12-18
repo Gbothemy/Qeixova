@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import BottomNav from "@/components/BottomNav";
 import ContributorLoading from "@/components/ContributorLoading";
 import TaskModal, { FullTask } from "@/components/TaskModal";
@@ -12,7 +11,6 @@ const SELECTED_KEY = "qeixova-my-missions-v2";
 const STARTED_KEY = "qeixova-started-missions-v2";
 
 export default function MyMissionsPage() {
-  const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [tasks, setTasks] = useState<FullTask[]>([]);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);

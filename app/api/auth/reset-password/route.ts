@@ -7,7 +7,7 @@ export async function POST(req: NextRequest) {
   try {
     const { token, password } = await req.json();
     if (!token || !password) return NextResponse.json({ error: "Token and password required" }, { status: 400 });
-    if (password.length < 6) return NextResponse.json({ error: "Password must be at least 6 characters" }, { status: 400 });
+    if (typeof password !== "string" || password.length < 12) return NextResponse.json({ error: "Password must be at least 12 characters" }, { status: 400 });
 
     await ensurePasswordResetSchema();
     const rows = await sql`

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/useAuth";
 
@@ -41,7 +41,7 @@ export default function GuidedWelcomeMission() {
   const [detailTourStep, setDetailTourStep] = useState(0);
   const [anchor, setAnchor] = useState<Anchor>(null);
   const [popupPosition, setPopupPosition] = useState<PopupPosition>(null);
-  const [stageRevision, setStageRevision] = useState(0);
+  const [, setStageRevision] = useState(0);
   const [pageLoading, setPageLoading] = useState(true);
   const [onboardingVisible, setOnboardingVisible] = useState(false);
   const guideCardRef = useRef<HTMLElement>(null);
@@ -132,7 +132,7 @@ export default function GuidedWelcomeMission() {
     return () => window.clearInterval(timer);
   }, [isActive]);
 
-  const step = useMemo(() => {
+  const step = (() => {
     if (!welcome || isApproved) return null;
     if (isPendingReview) return { selector: '[data-tour="my-missions-link"]', title: "Submission under review", body: "You can check the decision in My Missions. Regular matched missions become available after approval.", href: "/tasks/submit", action: "Open My Missions" };
     if (!pathname.startsWith("/tasks")) return { selector: '[data-tour="missions-link"]', title: "Begin with the welcome mission", body: "Open Missions to find the required welcome mission. It must be approved before matched missions are available.", href: "/tasks", action: "Open Missions" };
@@ -172,7 +172,7 @@ export default function GuidedWelcomeMission() {
       return { selector: '[data-tour="welcome-proof-submit"]', title: "Submit for review", body: "Your required proof is ready. Submit it for review. Approval makes regular matched missions available.", href: "/tasks/submit", action: "Submit proof" };
     }
     return { selector: '[data-tour="welcome-start"]', title: "Continue the welcome mission", body: "Open the mission to continue with its requirements and proof.", href: "/tasks/submit", action: "Continue mission" };
-  }, [welcome, isApproved, isPendingReview, pathname, selected, started, stageRevision, detailTourStep]);
+  })();
 
   const targetSelector = step?.selector;
   useEffect(() => {

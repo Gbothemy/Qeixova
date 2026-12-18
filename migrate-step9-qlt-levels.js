@@ -12,11 +12,7 @@ async function migrate() {
   const sql = neon(process.env.DATABASE_URL);
   console.log('Running Step 9 — QLT-based level system...\n');
 
-  // ── 1. Wipe old XP-based levels and replace ──────────────────────────────
-  // Temporarily set all users to NULL level_id to allow level deletion
-  await sql`UPDATE users SET level_id = NULL`;
-  await sql`DELETE FROM levels`;
-  console.log('✅ Cleared old XP levels');
+  // ── 1. Upsert QLT levels in place so existing level IDs remain stable ────
 
   const newLevels = [
     { level_number: 0, name: 'Starter', min_qlt: 0,       max_qlt: 100000,   daily_cap_qlt: 10000,  badge_color: '#1AEF22', badge_emoji: '🟢', unlock_features: ['open_missions'] },
@@ -44,6 +40,10 @@ async function migrate() {
   }
   console.log('✅ 5 new QLT-based levels seeded (Starter → VIP)');
 
+  // Keep legacy rows for any historical references, but ensure they cannot
+  // outrank the current five levels during level selection.
+  await sql`UPDATE levels SET min_qlt = 9223372036854775807 WHERE level_number < 0 OR level_number > 4`;
+
   // ── 2. Ensure total_earned_qlt column exists on users ────────────────────
   // (total_xp_earned was the old name — add total_earned_qlt as the canonical one)
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS total_earned_qlt BIGINT NOT NULL DEFAULT 0`;
@@ -61,7 +61,7 @@ async function migrate() {
   console.log('✅ Backfilled total_earned_qlt from transactions');
 
   // ── 4. Recalculate level_id for all users based on total_earned_qlt ───────
-  const levels = await sql`SELECT id, level_number, min_qlt, max_qlt FROM levels ORDER BY min_qlt DESC`;
+  const levels = await sql`SELECT id, level_number, min_qlt, max_qlt FROM levels WHERE level_number BETWEEN 0 AND 4 ORDER BY min_qlt DESC`;
   const users = await sql`SELECT id, total_earned_qlt, trust_score FROM users`;
 
   let updated = 0;

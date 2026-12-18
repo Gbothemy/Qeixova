@@ -520,7 +520,7 @@ export default function LandingPage() {
             </div>
             <div>
               <p style={{ color: "var(--qeixova-color-0a-0a-0a)", fontWeight: 700, fontSize: 12, marginBottom: 14 }}>Platform</p>
-              {[{ label: "How it works", href: "#how-it-works" }, { label: "For businesses", href: "#fffor-businesses" }, { label: "Campaigns", href: "/business/register" }, { label: "Growth Partners", href: "/register" }].map(l => (
+              {[{ label: "How it works", href: "#how-it-works" }, { label: "For businesses", href: "#for-businesses" }, { label: "Campaigns", href: "/business/register" }, { label: "Growth Partners", href: "/register" }].map(l => (
                 <a key={l.label} href={l.href} style={{ display: "block", fontSize: 12, marginBottom: 9, color: "var(--qeixova-color-55-55-55)", textDecoration: "none" }}>{l.label}</a>
               ))}
             </div>

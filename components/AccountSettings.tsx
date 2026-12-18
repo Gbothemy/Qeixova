@@ -105,7 +105,7 @@ export default function AccountSettings() {
   const savePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setError("");
     if (password.next !== password.confirm) { setError("The new passwords do not match."); return; }
-    if (password.next.length < 6) { setError("Your new password must contain at least 6 characters."); return; }
+    if (password.next.length < 12) { setError("Your new password must contain at least 12 characters."); return; }
     setSaving(true);
     const response = await fetch("/api/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "change_password", current_password: password.current, new_password: password.next }) }).catch(() => null);
     const data = response ? await response.json().catch(() => ({})) : {};

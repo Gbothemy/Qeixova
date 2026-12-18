@@ -124,6 +124,7 @@ export default function RegisterPage() {
   const handleSignup = async () => {
     if (!form.fullName || !form.email || !form.password) { setError("Please fill in all required fields."); return; }
     if (form.password !== form.confirmPassword) { setError("Passwords do not match."); return; }
+    if (form.password.length < 12) { setError("Password must be at least 12 characters."); return; }
     if (!termsAccepted) { setError("Please accept the Terms of Service."); return; }
     setError(""); setLoading(true);
 

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomInt } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { sql } from "@/lib/db";
 import { signBusinessToken } from "@/lib/businessAuth";
@@ -30,8 +31,24 @@ export async function POST(req: NextRequest) {
     }
 
     if(business.two_factor_enabled){
-      if(!code){const otp=String(Math.floor(100000+Math.random()*900000)); await sql`DELETE FROM business_two_factor_codes WHERE business_id=${business.id}`; await sql`INSERT INTO business_two_factor_codes(business_id,code_hash,expires_at) VALUES(${business.id},${hashCode(otp)},NOW()+INTERVAL '10 minutes')`; await sendBusinessSecurityCodeEmail(business.email,business.name,otp); return NextResponse.json({requiresTwoFactor:true,message:'Enter the security code sent to your email.'});}
-      const codes=await sql`DELETE FROM business_two_factor_codes WHERE business_id=${business.id} AND code_hash=${hashCode(String(code))} AND expires_at>NOW() RETURNING id`; if(!codes.length)return NextResponse.json({error:'Invalid or expired security code'},{status:401});
+      if(!code){
+        const recent=await sql`SELECT id FROM business_two_factor_codes WHERE business_id=${business.id} AND created_at>NOW()-INTERVAL '60 seconds' LIMIT 1`;
+        if(recent.length)return NextResponse.json({error:'A security code was just sent. Please wait before requesting another.'},{status:429});
+        const otp=String(randomInt(100000,1000000));
+        await sql`DELETE FROM business_two_factor_codes WHERE business_id=${business.id}`;
+        await sql`INSERT INTO business_two_factor_codes(business_id,code_hash,expires_at) VALUES(${business.id},${hashCode(otp)},NOW()+INTERVAL '10 minutes')`;
+        const sent=await sendBusinessSecurityCodeEmail(business.email,business.name,otp);
+        if(!sent){await sql`DELETE FROM business_two_factor_codes WHERE business_id=${business.id}`;return NextResponse.json({error:'The security code could not be sent. Please try again shortly.'},{status:503});}
+        return NextResponse.json({requiresTwoFactor:true,message:'Enter the security code sent to your email.'});
+      }
+      const [challenge]=await sql`SELECT id,attempt_count,code_hash FROM business_two_factor_codes WHERE business_id=${business.id} AND expires_at>NOW() ORDER BY created_at DESC LIMIT 1`;
+      if(!challenge||Number(challenge.attempt_count)>=5)return NextResponse.json({error:'Invalid or expired security code'},{status:401});
+      if(typeof code!=='string'||!/^\d{6}$/.test(code)||hashCode(code)!==challenge.code_hash){
+        await sql`UPDATE business_two_factor_codes SET attempt_count=attempt_count+1 WHERE id=${challenge.id} AND attempt_count<5`;
+        return NextResponse.json({error:'Invalid or expired security code'},{status:401});
+      }
+      const consumed=await sql`DELETE FROM business_two_factor_codes WHERE id=${challenge.id} AND attempt_count<5 AND expires_at>NOW() RETURNING id`;
+      if(!consumed.length)return NextResponse.json({error:'Invalid or expired security code'},{status:401});
     }
     stage = "sign_session";
     const sessionId=newSessionId(); await sql`INSERT INTO business_sessions(id,business_id,ip_address,user_agent) VALUES(${sessionId},${business.id},${ip},${ua})`; await sql`INSERT INTO business_login_history(business_id,email,success,ip_address,user_agent) VALUES(${business.id},${cleanEmail},TRUE,${ip},${ua})`;

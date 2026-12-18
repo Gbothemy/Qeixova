@@ -201,6 +201,6 @@ export function verifyFlutterwaveWebhook(rawBody: string, receivedHash: string |
     return crypto.timingSafeEqual(expected, received);
   }
 
-  // Payment verification is still performed before wallet credit.
-  return rawBody.trim().length > 0;
+  // Without a configured webhook secret, an attacker could spoof payment events.
+  return false;
 }

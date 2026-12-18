@@ -28,6 +28,9 @@ export async function POST(req: NextRequest) {
     if (!email || !password || !fullName) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
+    if (typeof password !== "string" || password.length < 12) {
+      return NextResponse.json({ error: "Password must be at least 12 characters" }, { status: 400 });
+    }
 
     const cleanEmail = String(email).trim().toLowerCase();
     await ensureEmailVerificationSchema();

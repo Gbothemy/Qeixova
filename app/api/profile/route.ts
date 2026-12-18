@@ -136,7 +136,7 @@ export async function PATCH(req: NextRequest) {
     if (body.action === "change_password") {
       const { current_password, new_password } = body;
       if (!current_password || !new_password) return NextResponse.json({ error: "Both passwords required" }, { status: 400 });
-      if (new_password.length < 6) return NextResponse.json({ error: "Password must be at least 6 characters" }, { status: 400 });
+      if (typeof new_password !== "string" || new_password.length < 12) return NextResponse.json({ error: "Password must be at least 12 characters" }, { status: 400 });
 
       const rows = await sql`SELECT password FROM users WHERE id = ${session.userId}`;
       const valid = await bcrypt.compare(current_password, rows[0].password);

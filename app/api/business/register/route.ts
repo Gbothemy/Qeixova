@@ -15,6 +15,7 @@ export async function POST(req: NextRequest) {
   try {
     const { name, email, password, industry, website, referralCode } = await req.json();
     if (!name || !email || !password) return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    if (typeof password !== "string" || password.length < 12) return NextResponse.json({ error: "Password must be at least 12 characters" }, { status: 400 });
 
     const cleanEmail = String(email).trim().toLowerCase();
 

@@ -158,11 +158,11 @@ export async function POST(req: NextRequest) {
     const value={maintenanceMode:Boolean(body.maintenanceMode),featureFlags:body.featureFlags??{},reportSchedule:["off","daily","weekly","monthly"].includes(body.reportSchedule)?body.reportSchedule:"off",reportEmail:String(body.reportEmail??"")};
     await sql`INSERT INTO platform_settings(key,value,updated_by) VALUES ('platform_controls',${JSON.stringify(value)},${actor.id}) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_by=EXCLUDED.updated_by,updated_at=NOW()`;
   } else if(action==="support_create"){
-    if(!canAdmin(actor,"notes.manage")&&actor.role!=="super_admin")return NextResponse.json({error:"Forbidden"},{status:403});
+    if(!canAdmin(actor,"support.manage"))return NextResponse.json({error:"Forbidden"},{status:403});
     if(!["user","business"].includes(body.accountType)||!Number.isFinite(Number(body.accountId))||!String(body.subject??"").trim())return NextResponse.json({error:"Account and subject are required"},{status:400});
     await sql`INSERT INTO support_cases(account_type,account_id,subject,description,priority,assigned_admin_id) VALUES (${String(body.accountType)},${Number(body.accountId)},${String(body.subject)},${String(body.description??"")},${String(body.priority??"normal")},${actor.id})`;
   } else if(action==="support_update"){
-    if(!canAdmin(actor,"notes.manage")&&actor.role!=="super_admin")return NextResponse.json({error:"Forbidden"},{status:403});
+    if(!canAdmin(actor,"support.manage"))return NextResponse.json({error:"Forbidden"},{status:403});
     await sql`UPDATE support_cases SET status=${String(body.status)},resolution=${String(body.resolution??"")},assigned_admin_id=COALESCE(assigned_admin_id,${actor.id}),updated_at=NOW(),resolved_at=CASE WHEN ${String(body.status)}='resolved' THEN NOW() ELSE NULL END WHERE id=${Number(body.id)}`;
   } else if (action === "revoke_session") {
     if (actor.role!=="super_admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
