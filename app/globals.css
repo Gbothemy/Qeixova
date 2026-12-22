@@ -3872,6 +3872,15 @@ input[type="number"] {
 .page-body.messagesPage .threadHeader>div>strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .page-body.messagesPage .threadSearchToggle,
 .page-body.messagesPage .threadDetailsToggle { min-height:36px; padding:0 10px; border:1px solid var(--border); border-radius:999px; background:var(--bg); color:var(--text); font:inherit; font-size:11px; cursor:pointer; }
+
+/* On compact tablet widths the conversation composer must stop above the fixed app bar. */
+@media (min-width: 761px) and (max-width: 1023px) {
+  .app-shell:has(.messagesPage .messageThread.isActive) .page-body.messagesPage {
+    height: calc(100dvh - 68px - 68px - env(safe-area-inset-bottom)) !important;
+    min-height: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
 .page-body.messagesPage .threadSearchToggle { width:36px; padding:0; font-size:22px; }
 .page-body.messagesPage .threadSearch { display:flex; align-items:center; gap:10px; padding:9px 16px; border-bottom:1px solid var(--border); background:var(--bg); }
 .page-body.messagesPage .threadSearch input { min-width:0; flex:1; padding:9px 12px; border:1px solid var(--border); border-radius:9px; background:var(--card-bg); color:var(--text); font:inherit; font-size:12px; outline:none; }
@@ -4789,4 +4798,356 @@ body .profileSocial .profilePostActions > button.isLiked:active { color:#e11d48 
   .page-body.messagesPage .threadHeader .videoCallButton svg { width:15px; height:15px; }
   .page-body.messagesPage .voiceNoteSpeed { flex-basis:24px; width:24px; height:19px; font-size:8px; }
   .page-body.messagesPage .videoCallStage { height:54vh; min-height:200px; border-radius:16px; }
+}
+
+/* Keep the voice recorder focused: its controls replace the message composer while recording. */
+.page-body.messagesPage .messageComposer:has(.voiceRecordingStatus) {
+  display:block !important;
+  box-sizing:border-box !important;
+  margin:0 12px calc(12px + env(safe-area-inset-bottom)) !important;
+  padding:15px 16px 14px !important;
+  border:1px solid #e5eae6 !important;
+  border-radius:20px !important;
+  background:var(--card-bg,#fff) !important;
+  box-shadow:0 8px 26px rgba(25,42,32,.09) !important;
+}
+.page-body.messagesPage .messageComposer:has(.voiceRecordingStatus)>.composerControls { display:none !important; }
+.page-body.messagesPage .messageComposer:has(.voiceRecordingStatus) .voiceRecordingStatus {
+  display:grid !important;
+  grid-template-columns:minmax(0,1fr);
+  gap:14px;
+  width:100%;
+  min-height:0;
+  margin:0;
+  padding:0;
+  border:0;
+  background:transparent;
+}
+.page-body.messagesPage .messageComposer:has(.voiceRecordingStatus) .voiceRecordingInfo {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+  padding:0;
+}
+.page-body.messagesPage .messageComposer:has(.voiceRecordingStatus) .voiceRecordingDot {
+  flex:0 0 9px;
+  width:9px;
+  height:9px;
+  border-radius:50%;
+  background:#d94a4a;
+  box-shadow:0 0 0 4px rgba(217,74,74,.11);
+  animation:none;
+}
+.page-body.messagesPage .messageComposer:has(.voiceRecordingStatus) .voiceRecordingInfo strong {
+  overflow:hidden;
+  color:#26332b;
+  font-size:14px;
+  font-weight:700;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.page-body.messagesPage .messageComposer:has(.voiceRecordingStatus) .voiceRecordingInfo time {
+  flex:0 0 auto;
+  margin-left:auto;
+  padding:5px 9px;
+  border:1px solid #e8ece9;
+  border-radius:8px;
+  background:#f6f8f6;
+  color:#49564d;
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+  font-weight:650;
+}
+.page-body.messagesPage .messageComposer:has(.voiceRecordingStatus) .voiceRecordingActions {
+  display:grid;
+  grid-template-columns:auto auto minmax(0,1fr);
+  align-items:center;
+  gap:8px;
+  width:100%;
+  min-width:0;
+}
+.page-body.messagesPage .messageComposer:has(.voiceRecordingStatus) .voiceRecordingActions button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:auto;
+  min-width:0;
+  min-height:42px;
+  padding:0 14px;
+  border:1px solid #e3e8e4;
+  border-radius:11px;
+  background:#fff;
+  color:#46534a;
+  font-size:13px;
+  font-weight:650;
+  white-space:nowrap;
+  cursor:pointer;
+}
+.page-body.messagesPage .messageComposer:has(.voiceRecordingStatus) .voiceRecordingActions .voiceCancelButton {
+  padding:0 9px;
+  border-color:transparent;
+  background:transparent;
+  color:#68746b;
+}
+.page-body.messagesPage .messageComposer:has(.voiceRecordingStatus) .voiceRecordingActions .voiceStopButton {
+  justify-self:end;
+  min-width:96px;
+  border-color:#286b45;
+  background:#286b45;
+  color:#fff;
+}
+.page-body.messagesPage .messageComposer:has(.voiceRecordingStatus) .voiceRecordingActions button:focus-visible {
+  outline:2px solid #33875a;
+  outline-offset:2px;
+}
+.page-body.messagesPage .messageComposer:not(:has(.voiceRecordingStatus)) {
+  gap:9px;
+  margin:0 14px calc(12px + env(safe-area-inset-bottom));
+  padding:8px 10px;
+  border:1px solid #e5eae6;
+  border-radius:18px;
+  background:var(--card-bg,#fff);
+  box-shadow:0 5px 18px rgba(25,42,32,.06);
+}
+.page-body.messagesPage .messageComposer:not(:has(.voiceRecordingStatus)) textarea {
+  min-height:40px;
+  padding:9px 3px;
+  color:#28352c;
+  font-size:14px;
+  line-height:1.4;
+}
+.page-body.messagesPage .messageComposer:not(:has(.voiceRecordingStatus)) .emojiToggle,
+.page-body.messagesPage .messageComposer:not(:has(.voiceRecordingStatus)) .attachMessageButton,
+.page-body.messagesPage .messageComposer:not(:has(.voiceRecordingStatus)) .voiceNoteButton {
+  border:1px solid #e9edea;
+  background:#f7f9f7;
+  color:#536258;
+}
+.page-body.messagesPage .messageComposer:not(:has(.voiceRecordingStatus)) .sendMessageButton {
+  background:#286b45;
+  box-shadow:0 2px 5px rgba(40,107,69,.18);
+}
+.page-body.messagesPage .messageComposer:has(.attachmentPending) .composerControls {
+  flex-wrap:wrap;
+  row-gap:8px;
+}
+.page-body.messagesPage .messageComposer:has(.attachmentPending) .attachmentPending {
+  order:-1;
+  box-sizing:border-box;
+  flex:0 0 100%;
+  justify-content:flex-start;
+  min-width:0;
+  max-width:100%;
+  min-height:36px;
+  padding:5px 8px 5px 11px;
+  border:1px solid #e4eae5;
+  border-radius:11px;
+  background:#f6f8f6;
+  color:#526056;
+  font-size:11px;
+}
+.page-body.messagesPage .messageComposer:has(.attachmentPending) .attachmentPending button {
+  margin-left:auto;
+  background:#fff;
+  color:#647168;
+}
+.page-body.messagesPage .messageComposer:not(:has(.voiceRecordingStatus)) .composerControls {
+  gap:7px;
+}
+.page-body.messagesPage .messageComposer:not(:has(.voiceRecordingStatus)) .composerControls> :is(.voiceNoteButton,.attachMessageButton,.emojiToggle,.sendMessageButton) {
+  flex-basis:40px;
+  width:40px;
+  height:40px;
+}
+.page-body.messagesPage .messageComposer:not(:has(.voiceRecordingStatus)) .voiceNoteButton {
+  border-color:#dce9df;
+  background:#eef5ef;
+  color:#286b45;
+}
+.page-body.messagesPage .messageComposer:not(:has(.voiceRecordingStatus)) textarea::placeholder {
+  color:#78857b;
+  opacity:1;
+}
+.page-body.messagesPage .messageComposer:not(:has(.voiceRecordingStatus)) .sendMessageButton:disabled {
+  border:1px solid #e1e7e2;
+  background:#e9eeea;
+  box-shadow:none;
+  color:#77847a;
+  opacity:1;
+}
+.page-body.messagesPage .messageComposer:not(:has(.voiceRecordingStatus)) :is(.emojiToggle,.attachMessageButton,.voiceNoteButton,.sendMessageButton):focus-visible {
+  outline:2px solid #33875a;
+  outline-offset:2px;
+}
+
+/* Long-press message actions open as a readable dropdown beneath the reactions. */
+.page-body.messagesPage .messageReactionPicker {
+  display:grid !important;
+  grid-template-columns:repeat(9,25px) !important;
+  align-items:center;
+  gap:2px !important;
+  box-sizing:border-box;
+  width:max-content !important;
+  max-width:min(270px,92vw) !important;
+  max-height:min(54vh,340px);
+  overflow-y:auto;
+  padding:8px;
+  border:1px solid #e3e9e4;
+  border-radius:15px;
+  background:var(--card-bg,#fff);
+  box-shadow:0 12px 34px rgba(24,40,29,.18);
+}
+.page-body.messagesPage .messageReactionPicker>button:not(.moreReactionsButton) {
+  display:grid;
+  flex:none;
+  place-items:center;
+  width:25px;
+  height:30px;
+  border-radius:8px;
+  font-size:17px;
+}
+.page-body.messagesPage .messageReactionPicker .moreReactionsButton {
+  display:grid;
+  flex:none;
+  place-items:center;
+  width:25px;
+  height:30px;
+  border:1px solid #e3e9e4;
+  border-radius:8px;
+  color:#526157;
+  font-size:17px;
+}
+.page-body.messagesPage .messageReactionPicker .messageQuickActions {
+  display:grid;
+  grid-column:1/-1;
+  gap:2px;
+  margin:3px 0 0;
+  padding:7px 0 0;
+  border-top:1px solid #e9edea;
+}
+.page-body.messagesPage .messageReactionPicker .messageQuickActions::before {
+  content:"Message actions";
+  padding:1px 9px 4px;
+  color:#7a867d;
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:.035em;
+}
+.page-body.messagesPage .messageReactionPicker .messageQuickActions button {
+  display:flex;
+  align-items:center;
+  width:100%;
+  min-height:36px;
+  padding:0 10px;
+  border-radius:8px;
+  color:#334238;
+  font-size:12px;
+  font-weight:600;
+  text-align:left;
+}
+.page-body.messagesPage .messageReactionPicker .messageQuickActions button:hover,
+.page-body.messagesPage .messageReactionPicker .messageQuickActions button:focus-visible {
+  background:#f1f5f1;
+}
+.page-body.messagesPage .messageReactionPicker .messageQuickActions button.danger { color:#b43f3a; }
+.page-body.messagesPage .messageReactionPicker.isExpanded {
+  grid-template-columns:repeat(9,25px) !important;
+  width:max-content !important;
+  max-width:min(270px,92vw) !important;
+  border-radius:15px;
+}
+.page-body.messagesPage .messageReactionPicker.isExpanded .messageQuickActions { grid-column:1/-1; }
+.page-body.messagesPage .messageBubble { position:relative; }
+.page-body.messagesPage .messageActionTrigger {
+  position:relative;
+  z-index:2;
+  float:right;
+  display:grid;
+  place-items:center;
+  width:27px;
+  height:25px;
+  margin:-4px -5px 2px 8px;
+  padding:0;
+  border:1px solid #e5eae6;
+  border-radius:8px;
+  background:rgba(255,255,255,.92);
+  color:#59665d;
+  font-size:18px;
+  line-height:1;
+  cursor:pointer;
+}
+.page-body.messagesPage .messageActionTrigger:hover,
+.page-body.messagesPage .messageActionTrigger[aria-expanded="true"] {
+  border-color:#d5e3d8;
+  background:#edf5ef;
+  color:#286b45;
+}
+.page-body.messagesPage .messageActionTrigger:focus-visible {
+  outline:2px solid #33875a;
+  outline-offset:2px;
+}
+.page-body.messagesPage .messageQuickActions button::before {
+  display:grid;
+  flex:0 0 18px;
+  place-items:center;
+  width:18px;
+  margin-right:9px;
+  color:#718076;
+  font-size:16px;
+  line-height:1;
+}
+.page-body.messagesPage .messageQuickActions button:first-of-type::before { content:"↶"; }
+.page-body.messagesPage .messageQuickActions button:nth-of-type(2)::before { content:"▢"; }
+.page-body.messagesPage .messageQuickActions button:nth-of-type(3)::before { content:"✎"; }
+.page-body.messagesPage .messageQuickActions button.danger::before { content:"×"; color:#b43f3a; }
+.page-body.messagesPage .messageActionTrigger {
+  position:absolute;
+  top:9px;
+  right:-34px;
+  float:none;
+  width:27px;
+  height:27px;
+  margin:0;
+  border:1px solid #e4e9e5;
+  border-radius:50%;
+  background:rgba(255,255,255,.96);
+  color:#68756c;
+  font-size:18px;
+  font-weight:700;
+  box-shadow:0 2px 7px rgba(22,38,27,.08);
+}
+.page-body.messagesPage .messageRow.mine .messageActionTrigger {
+  right:auto;
+  left:-34px;
+}
+.page-body.messagesPage .messageBubble:has(.voiceNotePlayer) .messageReactionWrap {
+  position:absolute !important;
+  top:auto !important;
+  right:4px !important;
+  bottom:calc(100% + 7px) !important;
+  left:auto !important;
+  width:max-content;
+  max-width:min(92vw,340px);
+  max-height:none;
+  margin:0;
+  overflow:visible;
+  opacity:1;
+  pointer-events:none;
+}
+.page-body.messagesPage .messageBubble:has(.voiceNotePlayer) .messageReactionWrap.isBelow {
+  top:calc(100% + 7px) !important;
+  right:4px !important;
+  bottom:auto !important;
+  left:auto !important;
+}
+.page-body.messagesPage .messageBubble:has(.voiceNotePlayer) .messageReactionWrap.isLeft {
+  right:auto !important;
+  left:4px !important;
+}
+.page-body.messagesPage .messageActionTrigger:hover,
+.page-body.messagesPage .messageActionTrigger[aria-expanded="true"] {
+  border-color:#cfe0d3;
+  background:#eef5ef;
+  color:#286b45;
 }
