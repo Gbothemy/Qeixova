@@ -37,6 +37,14 @@ export type CampaignMetadata = {
     rewardPerContributorQlt?: number;
     totalCampaignCostQlt?: number;
   };
+  videoDataAllowance?: {
+    sourceFileSizeBytes?: number;
+    estimatedTransferMb?: number;
+    activity?: string;
+    allowanceQltPerContributor?: number;
+    detected?: boolean;
+    manualSizeBand?: string | null;
+  };
 };
 
 export interface Task {
@@ -158,6 +166,13 @@ export default function TaskCard({ task, onStart, onSelect, selected }: TaskCard
           <span><strong>Location</strong>{location}</span>
           <span><strong>Interest</strong>{joinList(interests, "Broad audience")}</span>
         </div>
+
+        {metadata.videoDataAllowance && <div className="missionVideoEstimate">
+          <strong>Video activity estimate</strong>
+          <span>{((metadata.videoDataAllowance.sourceFileSizeBytes ?? 0) / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB source · {(metadata.videoDataAllowance.estimatedTransferMb ?? 0).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB estimated transfer</span>
+          {(metadata.videoDataAllowance.allowanceQltPerContributor ?? 0) > 0 && <span>{metadata.videoDataAllowance.allowanceQltPerContributor?.toLocaleString()} QLT estimated allowance is included in this reward.</span>}
+          <small>{metadata.videoDataAllowance.activity?.replaceAll("_", " ")} · {metadata.videoDataAllowance.detected ? "size detected from link" : "manual size estimate"}</small>
+        </div>}
 
         {task.total_budget && task.total_budget > 0 && (
           <div className="missionBudget">

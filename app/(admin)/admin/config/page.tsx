@@ -11,6 +11,10 @@ const LABELS: Record<string, string> = {
   trust_score_flag_threshold: "Trust Score Flag Threshold",
   trust_score_min_missions:   "Min Missions Before Trust Enforced",
   dual_approval_withdrawal_qlt:"Dual Approval Threshold (QLT)",
+  campaign_video_rate_naira_per_mb: "Video Data Rate (₦ per MB)",
+  campaign_video_stream_multiplier: "Video Stream Multiplier",
+  campaign_video_download_multiplier: "Video Download Multiplier",
+  campaign_video_share_link_multiplier: "Video Link Share Multiplier",
 };
 
 export default function ConfigPage() {

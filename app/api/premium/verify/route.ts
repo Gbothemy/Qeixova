@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
 import { verifyFlutterwavePayment } from "@/lib/flutterwave";
 import { ensurePremiumSubscriptionTable, PREMIUM_MONTHLY_PRICE_NAIRA } from "@/lib/premium";
+import { recordSubscriptionReceipt } from "@/lib/accountingLedger";
 
 export async function GET(req: NextRequest) {
   const reference = req.nextUrl.searchParams.get("reference") || req.nextUrl.searchParams.get("tx_ref");
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
   try {
     await ensurePremiumSubscriptionTable();
     const subscription = await sql`
-      SELECT user_id, amount_naira, status FROM contributor_premium_subscriptions
+      SELECT id, user_id, amount_naira, status, provider_transaction_id, starts_at, created_at FROM contributor_premium_subscriptions
       WHERE reference = ${reference} LIMIT 1
     `;
     if (!subscription[0]) {
@@ -22,6 +23,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect(destination);
     }
     if (subscription[0].status === "active") {
+      if (subscription[0].provider_transaction_id) await recordSubscriptionReceipt({ subscriptionId: subscription[0].id, amountNaira: subscription[0].amount_naira, reference, occurredAt: new Date(subscription[0].starts_at ?? subscription[0].created_at) });
       destination.searchParams.set("payment", "success");
       return NextResponse.redirect(destination);
     }
@@ -49,10 +51,12 @@ export async function GET(req: NextRequest) {
       RETURNING id
     `;
     if (!activated[0]) {
-      const alreadyActive = await sql`SELECT id FROM contributor_premium_subscriptions WHERE reference = ${reference} AND status = 'active' LIMIT 1`;
+      const alreadyActive = await sql`SELECT id, amount_naira, provider_transaction_id, starts_at, created_at FROM contributor_premium_subscriptions WHERE reference = ${reference} AND status = 'active' LIMIT 1`;
+      if (alreadyActive[0]?.provider_transaction_id) await recordSubscriptionReceipt({ subscriptionId: alreadyActive[0].id, amountNaira: alreadyActive[0].amount_naira, reference, occurredAt: new Date(alreadyActive[0].starts_at ?? alreadyActive[0].created_at) });
       destination.searchParams.set("payment", alreadyActive[0] ? "success" : "pending");
       return NextResponse.redirect(destination);
     }
+    await recordSubscriptionReceipt({ subscriptionId: activated[0].id, amountNaira: amountExpected, reference, occurredAt: charge?.created_at ? new Date(charge.created_at) : new Date() });
     destination.searchParams.set("payment", "success");
   } catch (error) {
     console.error("Premium payment verification error:", error);

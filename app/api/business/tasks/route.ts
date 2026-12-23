@@ -14,6 +14,9 @@ import {
 import { canonicalizeInterests } from "@/lib/interestTaxonomy";
 import { expireElapsedMissions } from "@/lib/missionExpiry";
 import { ensureBusinessCampaignHistory, recordBusinessCampaignEvent } from "@/lib/businessCampaignHistory";
+import { getCampaignDataConfig, estimateVideoDataAllowance, MANUAL_VIDEO_SIZE_BANDS } from "@/lib/campaignDataAllowance";
+import type { VideoCampaignActivity, VideoManualSizeBand } from "@/lib/campaignVideoPricing";
+import { inspectVideoUrl } from "@/lib/videoMetadata";
 
 export async function GET(req: NextRequest) {
   const session = await getBusinessSession();
@@ -72,22 +75,57 @@ export async function POST(req: NextRequest) {
     target_age_ranges, target_genders, target_countries, target_states,
     campaign_goal, campaign_package, campaign_metadata,
   } = await req.json();
+  const submittedMetadata = campaign_metadata && typeof campaign_metadata === "object" ? campaign_metadata as Record<string, unknown> : {};
+  const contentType = typeof submittedMetadata.contentType === "string" ? submittedMetadata.contentType : "";
+  const isVideoCampaign = /video|reel|short/i.test(contentType) && Boolean(String(task_link || submittedMetadata.contentLink || "").trim());
+  let dataAllowance: ReturnType<typeof estimateVideoDataAllowance> | null = null;
+  if (isVideoCampaign) {
+    const videoDataEstimate = submittedMetadata.videoDataEstimate && typeof submittedMetadata.videoDataEstimate === "object"
+      ? submittedMetadata.videoDataEstimate as Record<string, unknown> : {};
+    const allowedActivities: VideoCampaignActivity[] = ["stream", "download", "download_upload", "share_link"];
+    const activity = allowedActivities.includes(videoDataEstimate.activity as VideoCampaignActivity) ? videoDataEstimate.activity as VideoCampaignActivity : null;
+    if (!activity) return NextResponse.json({ error: "Choose a valid video activity estimate before launching." }, { status: 400 });
+    const inspected = await inspectVideoUrl(String(task_link || submittedMetadata.contentLink || "").trim());
+    let sourceBytes = inspected.status === "success" ? inspected.fileSizeBytes : null;
+    let manualSizeBand: VideoManualSizeBand | null = null;
+    if (sourceBytes === null) {
+      if (inspected.status !== "unsupported" && inspected.status !== "size_unavailable") return NextResponse.json({ error: "The video link is inaccessible or invalid. Make it publicly accessible and check it again." }, { status: 400 });
+      const candidate = videoDataEstimate.manualSizeBand;
+      if (typeof candidate !== "string" || !(candidate in MANUAL_VIDEO_SIZE_BANDS)) return NextResponse.json({ error: "This video link does not expose its size. Choose a manual size estimate and check again." }, { status: 400 });
+      manualSizeBand = candidate as VideoManualSizeBand;
+      if (manualSizeBand === "over_500") {
+        const mb = Number(videoDataEstimate.manualOver500Mb);
+        if (!Number.isFinite(mb) || mb <= 500 || mb > 10_000) return NextResponse.json({ error: "Enter an approximate video size from 501 to 10,000 MB." }, { status: 400 });
+        sourceBytes = Math.round(mb * 1_000_000);
+      } else sourceBytes = MANUAL_VIDEO_SIZE_BANDS[manualSizeBand].estimatedBytes;
+    }
+    const dataConfig = await getCampaignDataConfig();
+    const selectedPlatformValues = Array.isArray(target_platforms) ? target_platforms : (Array.isArray(submittedMetadata.selectedPricingOptions) ? (submittedMetadata.selectedPricingOptions as Array<Record<string, unknown>>).map((option) => option?.platform) : []);
+    const selectedPlatformCount = new Set(selectedPlatformValues
+      .map((platform) => typeof platform === "string" ? platform.trim().toLowerCase() : "")
+      .filter(Boolean)).size;
+    if (activity === "download_upload" && selectedPlatformCount < 1) return NextResponse.json({ error: "Select at least one platform before pricing video posting data." }, { status: 400 });
+    dataAllowance = estimateVideoDataAllowance({ fileSizeBytes: sourceBytes, activity, config: dataConfig, contributorCount: Math.max(0, Number(target_completion_count) || 0), platformCount: selectedPlatformCount });
+    submittedMetadata.videoDataAllowance = { ...dataAllowance, detected: manualSizeBand === null, manualSizeBand, sourceProvider: inspected.sourceProvider, configuredAtLaunch: new Date().toISOString() };
+  }
   await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS scheduled_start_at TIMESTAMPTZ`;
   const scheduledStart = scheduled_start_at ? new Date(scheduled_start_at) : null;
   if (scheduledStart && (!Number.isFinite(scheduledStart.getTime()) || scheduledStart.getTime() <= Date.now())) {
     return NextResponse.json({ error: "Scheduled launch must be a valid future date and time" }, { status: 400 });
   }
 
-  const rewardAmount = Number(reward);
-  if (!title?.trim() || !category || !Number.isFinite(rewardAmount) || rewardAmount <= 0) {
+  const baseRewardAmount = Number(reward);
+  const rewardAmount = baseRewardAmount + (dataAllowance?.allowanceQltPerContributor ?? 0);
+  if (!title?.trim() || !category || !Number.isFinite(baseRewardAmount) || baseRewardAmount <= 0) {
     return NextResponse.json({ error: "Title, category and a valid reward are required" }, { status: 400 });
   }
 
   const targetCount = Math.max(0, Number(target_completion_count) || 0);
-  const enginePricing = calculateMvpCampaignPricing({
+  const calculatedPricing = calculateMvpCampaignPricing({
     rewardPerContributorQlt: rewardAmount,
     contributorCount: targetCount,
   });
+  const enginePricing = dataAllowance ? { ...calculatedPricing, videoDataAllowance: dataAllowance, baseRewardPerContributorQlt: baseRewardAmount } : calculatedPricing;
   const explicitBudget = Math.max(0, Number(total_budget) || 0);
   const resolvedBudget = targetCount > 0 ? enginePricing.totalCostQlt : explicitBudget;
   if (resolvedBudget <= 0) {
@@ -147,7 +185,7 @@ export async function POST(req: NextRequest) {
   const campaignStatus = "pending_review";
   campaignEngine.lifecycle.status = "pending_review";
   campaignEngine.lifecycle.reviewRequired = true;
-  const clientMetadata = campaign_metadata && typeof campaign_metadata === "object" ? campaign_metadata : {};
+  const clientMetadata = submittedMetadata;
   const metadata = {
     ...clientMetadata,
     package: campaign_package || null,

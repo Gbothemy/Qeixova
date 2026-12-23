@@ -16,6 +16,11 @@ const NAV = [
   { group: "Campaigns", href: "/admin/completions", label: "Mission proof", icon: "RV", permission: "proofs.read" },
   { group: "Finance", href: "/admin/withdrawals", label: "Withdrawals", icon: "WD", permission: "withdrawals.read" },
   { group: "Finance", href: "/admin/accounting", label: "Accounting", icon: "AC", permission: "economy.read" },
+  { group: "Finance", href: "/admin/accounting/expenses", label: "Expenses", icon: "EX", permission: "economy.read" },
+  { group: "Finance", href: "/admin/accounting/revenues", label: "Revenue", icon: "RV", permission: "economy.read" },
+  { group: "Finance", href: "/admin/accounting/reports", label: "Financial reports", icon: "FR", permission: "economy.read" },
+  { group: "Finance", href: "/admin/accounting/controls", label: "Tax & reconciliation", icon: "TR", permission: "economy.read" },
+  { group: "Finance", href: "/admin/accounting/refunds", label: "Cash refunds", icon: "RF", permission: "economy.read" },
   { group: "Finance", href: "/admin/config", label: "Economy", icon: "EC", permission: "economy.read" },
   { group: "System", href: "/admin/logs", label: "Audit logs", icon: "LG", permission: "audit.read" },
 ];
@@ -53,7 +58,7 @@ function SidebarContent({
           return <section className="adminNavGroup" key={group}>
             <p className="adminNavLabel">{group}</p>
             {items.map((item) => {
-              const active = pathname === item.href || (item.href !== "/admin" && pathname.startsWith(`${item.href}/`));
+              const active = pathname === item.href || (item.href !== "/admin" && item.href !== "/admin/accounting" && pathname.startsWith(`${item.href}/`));
               return (
                 <Link key={item.href} href={item.href} onClick={onClose} className={active ? "active" : ""}>
                   <span className="adminNavIcon" aria-hidden="true">{item.icon}</span>

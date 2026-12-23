@@ -189,6 +189,43 @@ html {
   .businessMissionSteps li::before { width: 27px; height: 27px; border-radius: 8px; font-size: 12px; }
 }
 
+/* Shared keyboard focus treatment, tuned to the existing workspace accents. */
+:where(a, button, input, select, textarea, summary, [role="button"]):focus-visible {
+  outline: 2px solid #06b517;
+  outline-offset: 3px;
+}
+
+[data-theme="dark"] :where(a, button, input, select, textarea, summary, [role="button"]):focus-visible {
+  outline-color: #62d885;
+}
+
+.businessPortalShell :where(a, button, input, select, textarea, summary, [role="button"]):focus-visible {
+  outline-color: #d89420;
+}
+
+:target {
+  scroll-margin-top: 76px;
+}
+
+@media (max-width: 600px) {
+  .legalDocumentNav {
+    align-items: flex-start !important;
+    flex-direction: column;
+    gap: 10px !important;
+  }
+
+  .legalDocumentNavLinks {
+    justify-content: flex-start !important;
+    gap: 6px !important;
+    width: 100%;
+  }
+
+  .legalDocumentNavLinks a {
+    padding: 6px 9px !important;
+    font-size: 12px !important;
+  }
+}
+
 .missionVisibilityChoices { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--border); border-radius: 13px; background: var(--bg); }
 .missionVisibilityChoices > strong { color: var(--text); font-size: 13px; }
 .missionVisibilityChoices > p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
@@ -694,6 +731,26 @@ html, body, .sidebar, .page-body, .main-content, .bottom-nav, .app-shell, .busin
 }
 [data-theme="light"] .contributor-bottom-nav .theme-icon { filter: brightness(0) saturate(100%) !important; }
 [data-theme="dark"] .contributor-bottom-nav .theme-icon { filter: brightness(0) invert(1) !important; }
+
+/* Landing page SVGs are white-stroke assets. Give each use an explicit
+   contrast treatment so theme changes cannot leave them white on white or
+   green on a green surface. */
+.landingPage .landingIcon {
+  display: block;
+  flex: 0 0 auto;
+}
+.landingPage .landingIcon--solid {
+  filter: brightness(0) saturate(100%);
+}
+.landingPage .landingIcon--accent {
+  filter: invert(58%) sepia(98%) saturate(400%) hue-rotate(83deg) brightness(110%);
+}
+[data-theme="light"] .landingPage .theme-icon {
+  filter: brightness(0) saturate(100%);
+}
+[data-theme="dark"] .landingPage .theme-icon {
+  filter: brightness(0) saturate(100%) invert(1);
+}
 
 [data-theme="dark"] .contributor-bottom-nav { border-top-color: #28332c; box-shadow: 0 -4px 20px rgba(0,0,0,.38); }
 [data-theme="dark"] .contributor-bottom-nav__item { color: #aeb9b1; }
@@ -3475,6 +3532,31 @@ input[type="number"] {
 .settingsPage .settingsMessage { margin-top: 14px; padding: 11px 13px; border-radius: 8px; font-size: 12px; }
 .settingsPage .settingsMessage.error { background: #fff1ef; color: #a34239; }
 .settingsPage .settingsMessage.success { background: #eef8f0; color: #2d7045; }
+.accountEarningsPage .accountSectionHeading .walletDetailsLink,
+.accountEarningsPage .accountSectionHeading .walletDetailsLink:link,
+.accountEarningsPage .accountSectionHeading .walletDetailsLink:visited {
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 7px !important;
+  min-height: 38px;
+  padding: 0 13px !important;
+  border: 1px solid #b9d9c2 !important;
+  border-radius: 999px !important;
+  background: #f3faf5 !important;
+  color: #28784d !important;
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  line-height: 1 !important;
+  text-decoration: none !important;
+  white-space: nowrap !important;
+}
+.accountEarningsPage .accountSectionHeading .walletDetailsLink:hover { border-color: #6db281 !important; background: #e7f5eb !important; }
+.accountEarningsPage .accountSectionHeading .walletDetailsLink:focus-visible { outline: 3px solid #3a9b5c; outline-offset: 2px; }
+.accountEarningsPage .accountSectionHeading .walletDetailsLink svg { display: block !important; flex: 0 0 14px !important; width: 14px !important; height: 14px !important; fill: none !important; stroke: currentColor !important; stroke-width: 1.8 !important; stroke-linecap: round !important; stroke-linejoin: round !important; }
+[data-theme="dark"] .accountEarningsPage .accountSectionHeading .walletDetailsLink,
+[data-theme="dark"] .accountEarningsPage .accountSectionHeading .walletDetailsLink:visited { border-color: #31553b !important; background: #14251a !important; color: #8bd89d !important; }
 .profileSocial .accountSectionHeading > a,
 .profileSocial .accountSectionHeading > a:visited {
   display: inline-flex !important;
@@ -5151,3 +5233,6 @@ body .profileSocial .profilePostActions > button.isLiked:active { color:#e11d48 
   background:#eef5ef;
   color:#286b45;
 }
+/* Video link inspection and transfer allowance summary */
+.videoLinkInspector{display:grid;gap:12px;margin-top:14px;padding:16px;border:1px solid var(--qeixova-color-d6-d6-d6,#dedede);border-radius:16px;background:var(--qeixova-color-f3-f3-f3,#f8f8f8);color:var(--qeixova-color-22-22-22,#222)}
+.videoInspectIntro{display:flex;align-items:center;justify-content:space-between;gap:14px}.videoInspectIntro>div,.videoEstimateSummary{display:grid;gap:5px}.videoInspectIntro strong{font-size:14px}.videoInspectIntro small,.videoEstimateSummary small,.videoEstimateDisclaimer,.videoManualSize small{color:var(--qeixova-color-77-77-77,#666);font-size:12px;line-height:1.5}.videoInspectIntro button{flex:none;border:0;border-radius:10px;background:#117744;color:#fff;padding:10px 13px;font-weight:700;cursor:pointer}.videoInspectIntro button:disabled{opacity:.55;cursor:wait}.videoInspectStatus{margin:0;padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.45}.videoInspectStatus.success{background:#e8f5ed;color:#155d36}.videoInspectStatus.notice{background:#fff6df;color:#765609}.videoInspectStatus.error,.videoInspectError{background:#ffeded;color:#922626;padding:10px 12px;border-radius:10px;font-size:13px}.videoManualSize,.videoActivitySelect{display:grid;gap:7px;font-size:13px;font-weight:700}.videoLinkInspector select,.videoLinkInspector input{width:100%;min-height:42px;padding:9px 11px;border:1px solid #d3d8d4;border-radius:10px;background:var(--qeixova-color-ffffff,#fff);color:inherit}.videoEstimateSummary{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));padding:12px;border-radius:12px;background:var(--qeixova-color-ffffff,#fff);font-size:12px}.videoEstimateSummary span{display:grid;gap:4px;color:#66736b}.videoEstimateSummary strong{color:var(--qeixova-color-22-22-22,#222);font-size:14px}.missionVideoEstimate{display:grid;gap:4px;margin-top:12px;padding:12px 14px;border-radius:12px;background:rgba(30,140,82,.08);color:inherit;font-size:12px}.missionVideoEstimate strong{font-size:13px}.missionVideoEstimate small{opacity:.72;text-transform:capitalize}

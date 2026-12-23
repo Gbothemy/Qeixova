@@ -5,9 +5,9 @@ export default function LegalDocumentPage({ document }: { document: LegalDocumen
   return (
     <main style={{ minHeight: "100vh", background: "var(--qeixova-color-fa-fa-fa)", color: "var(--qeixova-color-0a-0a-0a)", padding: "32px 18px 64px" }}>
       <section style={{ maxWidth: 900, margin: "0 auto" }}>
-        <nav style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 28 }}>
+        <nav className="legalDocumentNav" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 28 }}>
           <Link href="/" style={{ color: "#F5A623", fontWeight: 900, textDecoration: "none" }}>Qeixova</Link>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
+          <div className="legalDocumentNavLinks" style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
             <Link href="/terms" style={navLink}>Terms</Link>
             <Link href="/privacy" style={navLink}>Privacy</Link>
             <Link href="/refund-policy" style={navLink}>Refunds</Link>

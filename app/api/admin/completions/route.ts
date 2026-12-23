@@ -9,9 +9,42 @@ import { createBusinessNotification } from "@/lib/businessNotifications";
 import { createContributorNotification } from "@/lib/contributorNotifications";
 import { getAdminContext, logAdminAction } from "@/lib/adminPlatform";
 import { ensureAmbassadorReferralSchema } from "@/lib/ambassadorReferrals";
+import { postJournal, ensureAccountingLedger } from "@/lib/accountingLedger";
+import { QLT_PER_NAIRA } from "@/lib/currency";
+
+function qltToKobo(amount: bigint) { return amount * BigInt(100) / BigInt(QLT_PER_NAIRA); }
 
 async function ensureCompletionRewardReleaseSchema() {
   await sql`ALTER TABLE completions ADD COLUMN IF NOT EXISTS reward_released_at TIMESTAMPTZ`;
+}
+
+async function repairRewardAccounting(completionId: number, rewardQlt: number, campaignTitle: string) {
+  if (!Number.isSafeInteger(rewardQlt) || rewardQlt <= 0) return;
+  await ensureAccountingLedger();
+  const sourceRows=await sql`SELECT contributor_id,reward_qlt FROM accounting_contributor_reward_events WHERE completion_id=${completionId}`;
+  if(!sourceRows[0])return;
+  const rewardMinor = qltToKobo(BigInt(rewardQlt)).toString();
+  const rewardRows = await sql`SELECT campaign_id, amount FROM campaign_transactions WHERE reference=${`QXR-${completionId}`} AND status='completed' LIMIT 1`;
+  if (rewardRows[0]) {
+    const campaignId = Number(rewardRows[0].campaign_id);
+    const feeRows = await sql`SELECT transaction_type, amount FROM campaign_transactions WHERE campaign_id=${campaignId} AND status='completed' AND reference IN (${`QXF-${campaignId}-COMMISSION-${completionId}`}, ${`QXF-${campaignId}-VERIFY-${completionId}`})`;
+    const commission = qltToKobo(BigInt(String(feeRows.find(row => row.transaction_type === "platform_commission")?.amount ?? 0)));
+    const verification = qltToKobo(BigInt(String(feeRows.find(row => row.transaction_type === "verification_fee")?.amount ?? 0)));
+    const totalMinor = qltToKobo(BigInt(rewardRows[0].amount)) + commission + verification;
+    const fundedRows = await sql`SELECT COALESCE(SUM(l.credit_minor-l.debit_minor),0)::text AS available FROM accounting_journal_lines l JOIN accounting_accounts a ON a.id=l.account_id WHERE a.code='2010'`;
+    if (BigInt(String(fundedRows[0]?.available ?? "0")) >= totalMinor) {
+      const lines = [
+        { accountCode: "2010", debitMinor: totalMinor.toString(), description: `Campaign ${campaignId} customer funds allocated` },
+        { accountCode: "2020", creditMinor: rewardMinor, description: `Contributor reward for ${campaignTitle}` },
+      ];
+      if (commission > BigInt(0)) lines.push({ accountCode: "4010", creditMinor: commission.toString(), description: "Earned campaign service fee" });
+      if (verification > BigInt(0)) lines.push({ accountCode: "4020", creditMinor: verification.toString(), description: "Earned campaign verification fee" });
+      await postJournal({ sourceType: "approved_campaign_completion", sourceId: String(completionId), description: `Approved campaign completion: ${campaignTitle}`, lines });
+      return;
+    }
+  }
+  await postJournal({ sourceType: "approved_contributor_reward", sourceId: String(completionId), description: `Approved contributor reward: ${campaignTitle}`,
+    lines: [{ accountCode: "5010", debitMinor: rewardMinor, description: "Recognized contributor reward expense" }, { accountCode: "2020", creditMinor: rewardMinor, description: "Contributor reward payable" }] });
 }
 
 export async function GET(req: NextRequest) {
@@ -94,6 +127,7 @@ export async function PATCH(req: NextRequest) {
     if (claimed.length === 0) {
       const latest = await sql`SELECT status, reward_released_at FROM completions WHERE id = ${completionId}`;
       if (latest[0]?.status === "approved" || latest[0]?.reward_released_at) {
+        if(latest[0]?.status==="approved"&&latest[0]?.reward_released_at)await repairRewardAccounting(Number(completionId),Number(completion.qlt_awarded??completion.reward),String(completion.task_title));
         return NextResponse.json({ error: "Already approved and reward released" }, { status: 409 });
       }
       return NextResponse.json({ error: "Only pending submissions can be approved" }, { status: 409 });
@@ -102,20 +136,22 @@ export async function PATCH(req: NextRequest) {
     const campaignReview = await reviewCampaignSubmission({ completionId: Number(completionId), action: "approve" });
 
     const reward = Number(completion.qlt_awarded ?? completion.reward);
-      // 1. Credit QLT balance + daily_earned
-      await sql`
-        UPDATE users
-        SET balance = balance + ${reward},
-            daily_earned = daily_earned + ${reward},
-            approved_count = approved_count + 1
-        WHERE id = ${completion.user_id}
-      `;
+      // Credit the wallet, append its transaction, and capture the accounting source marker together.
+      await ensureAccountingLedger();
+      await sql`WITH user_credit AS (
+          UPDATE users SET balance=balance+${reward},daily_earned=daily_earned+${reward},approved_count=approved_count+1
+          WHERE id=${completion.user_id} RETURNING id
+        ), wallet_transaction AS (
+          INSERT INTO transactions(user_id,type,amount,label)
+          SELECT id,'credit',${reward},${"Mission Approved: " + completion.task_title} FROM user_credit RETURNING user_id
+        )
+        INSERT INTO accounting_contributor_reward_events(completion_id,contributor_id,reward_qlt)
+        SELECT ${Number(completionId)},user_id,${reward} FROM wallet_transaction
+        ON CONFLICT(completion_id) DO NOTHING`;
 
-      // 2. Transaction record
-      await sql`
-        INSERT INTO transactions (user_id, type, amount, label)
-        VALUES (${completion.user_id}, 'credit', ${reward}, ${"Mission Approved: " + completion.task_title})
-      `;
+      // QLT remains a wallet unit; the app's published 10 QLT = ₦1 withdrawal
+      // rule supplies the accrual valuation for an approved reward obligation.
+      await repairRewardAccounting(Number(completionId), reward, String(completion.task_title));
 
       // 3. Credit QLT + update level based on lifetime earned
       const { newLevel, leveledUp, levelName, badgeEmoji } = await creditQLTAndUpdateLevel(completion.user_id, reward);
@@ -129,6 +165,10 @@ export async function PATCH(req: NextRequest) {
             INSERT INTO transactions (user_id, type, amount, label)
             VALUES (${completion.ambassador_referrer_id}, 'credit', ${bonus}, 'Ambassador Earnings (Partner 10%)')
           `;
+          await postJournal({ sourceType: "approved_referral_bonus", sourceId: String(completionId), description: "Approved partner ambassador reward", lines: [
+            { accountCode: "5030", debitMinor: (qltToKobo(BigInt(bonus))).toString(), description: "Referral reward expense" },
+            { accountCode: "2020", creditMinor: (qltToKobo(BigInt(bonus))).toString(), description: "Referral reward payable" },
+          ] });
           await log(completion.ambassador_referrer_id, "referral_bonus", {
             fromUserId: completion.user_id, completionId, bonus,
           }, "completion", completionId);
@@ -142,6 +182,10 @@ export async function PATCH(req: NextRequest) {
           INSERT INTO transactions (user_id, type, amount, label)
           VALUES (${completion.business_ambassador_referrer_id}, 'credit', ${businessCommission}, 'Ambassador Earnings (Business 15%)')
         `;
+        await postJournal({ sourceType: "approved_business_referral_bonus", sourceId: String(completionId), description: "Approved business ambassador reward", lines: [
+          { accountCode: "5030", debitMinor: (qltToKobo(BigInt(businessCommission))).toString(), description: "Business referral reward expense" },
+          { accountCode: "2020", creditMinor: (qltToKobo(BigInt(businessCommission))).toString(), description: "Business referral reward payable" },
+        ] });
       }
 
       // 5. Update trust score

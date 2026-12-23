@@ -70,10 +70,10 @@ function timeAgo(d: string) {
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", zIndex: 1000, display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
-      <div style={{ background: "var(--qeixova-color-ee-ee-ee)", borderRadius: "24px 24px 0 0", width: "100%", maxWidth: 520, padding: "24px 20px 40px", maxHeight: "85vh", overflowY: "auto", border: "1px solid var(--qeixova-color-dd-dd-dd)" }} onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-labelledby="profile-modal-title" tabIndex={-1} style={{ background: "var(--qeixova-color-ee-ee-ee)", borderRadius: "24px 24px 0 0", width: "100%", maxWidth: 520, padding: "24px 20px 40px", maxHeight: "85vh", overflowY: "auto", border: "1px solid var(--qeixova-color-dd-dd-dd)" }} onClick={e => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-          <p style={{ fontWeight: 800, fontSize: 18, color: "var(--qeixova-color-0a-0a-0a)" }}>{title}</p>
-          <button onClick={onClose} style={{ background: "var(--qeixova-color-dd-dd-dd)", border: "none", borderRadius: 10, width: 34, height: 34, fontSize: 18, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--qeixova-color-0a-0a-0a)" }}>✕</button>
+          <p id="profile-modal-title" style={{ fontWeight: 800, fontSize: 18, color: "var(--qeixova-color-0a-0a-0a)" }}>{title}</p>
+          <button type="button" aria-label="Close dialog" onClick={onClose} style={{ background: "var(--qeixova-color-dd-dd-dd)", border: "none", borderRadius: 10, width: 34, height: 34, fontSize: 18, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--qeixova-color-0a-0a-0a)" }}>✕</button>
         </div>
         {children}
       </div>
@@ -82,10 +82,11 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 function Field({ label, type = "text", value, onChange, placeholder }: { label: string; type?: string; value: string; onChange: (v: string) => void; placeholder?: string; }) {
+  const inputId = `profile-field-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
     <div style={{ marginBottom: 14 }}>
-      <label style={{ fontSize: 11, color: "var(--qeixova-color-44-44-44)", fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase" }}>{label}</label>
-      <input type={type} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
+      <label htmlFor={inputId} style={{ fontSize: 11, color: "var(--qeixova-color-44-44-44)", fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase" }}>{label}</label>
+      <input id={inputId} type={type} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
         style={{ width: "100%", marginTop: 6, padding: "13px 14px", borderRadius: 12, border: "1.5px solid var(--qeixova-color-cc-cc-cc)", fontSize: 15, outline: "none", color: "var(--qeixova-color-0a-0a-0a)", background: "var(--qeixova-color-e5-e5-e5)" }}
         onFocus={e => (e.target.style.borderColor = "#1AEF22")}
         onBlur={e => (e.target.style.borderColor = "var(--qeixova-color-66-66-66)")}
@@ -162,8 +163,8 @@ function EditProfileModal({ profile, onClose, onSaved }: { profile: Profile; onC
       <Field label="Location" value={location} onChange={setLocation} placeholder="City, country" />
       <Field label="Phone Number" value={phone} onChange={setPhone} placeholder="+234 800 000 0000" />
       <div style={{ marginBottom: 14 }}>
-        <label style={{ fontSize: 11, color: "var(--qeixova-color-44-44-44)", fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase" }}>Email Address</label>
-        <input value={profile.email} disabled style={{ width: "100%", marginTop: 6, padding: "13px 14px", borderRadius: 12, border: "1.5px solid var(--qeixova-color-cc-cc-cc)", fontSize: 15, color: "var(--qeixova-color-44-44-44)", background: "var(--qeixova-color-e5-e5-e5)", cursor: "not-allowed" }} />
+        <label htmlFor="profile-email" style={{ fontSize: 11, color: "var(--qeixova-color-44-44-44)", fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase" }}>Email Address</label>
+        <input id="profile-email" value={profile.email} disabled style={{ width: "100%", marginTop: 6, padding: "13px 14px", borderRadius: 12, border: "1.5px solid var(--qeixova-color-cc-cc-cc)", fontSize: 15, color: "var(--qeixova-color-44-44-44)", background: "var(--qeixova-color-e5-e5-e5)", cursor: "not-allowed" }} />
         <p style={{ fontSize: 11, color: "var(--qeixova-color-44-44-44)", marginTop: 4 }}>Email cannot be changed</p>
       </div>
       <button onClick={save} disabled={saving} style={{ width: "100%", background: saving ? "var(--qeixova-color-66-66-66)" : "linear-gradient(135deg, #1AEF22, #06B517)", color: "var(--qeixova-color-ff-ff-ff)", border: "none", borderRadius: 14, padding: "15px", fontWeight: 800, fontSize: 15, cursor: saving ? "not-allowed" : "pointer", boxShadow: saving ? "none" : "0 6px 20px rgba(26,239,34,0.3)", marginTop: 4 }}>

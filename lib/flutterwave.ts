@@ -204,3 +204,95 @@ export function verifyFlutterwaveWebhook(rawBody: string, receivedHash: string |
   // Without a configured webhook secret, an attacker could spoof payment events.
   return false;
 }
+
+type FlutterwaveEnvelope<T> = { status: string; message: string; data?: T; meta?: unknown };
+
+async function flutterwaveRequest<T>(path: string, init: RequestInit = {}, reference?: string) {
+  const response = await fetch(`${getFlutterwaveV3BaseUrl()}${path}`, {
+    ...init,
+    headers: { ...makeV3Headers(reference), ...(init.headers || {}) },
+  });
+  const result = await readFlutterwaveJson<FlutterwaveEnvelope<T>>(response);
+  if (result.status !== "success") throw new Error(result.message || "Flutterwave request failed.");
+  return result;
+}
+
+export type FlutterwaveTransfer = {
+  id: number;
+  reference: string;
+  status: string;
+  amount: number;
+  currency: string;
+  account_number?: string;
+  bank_code?: string;
+  full_name?: string;
+  fee?: number;
+  complete_message?: string;
+};
+
+export async function getFlutterwaveBanks(country = "NG") {
+  const result = await flutterwaveRequest<Array<{ id?: number; code?: string; name?: string; is_mobilemoney?: boolean }>>(`/banks/${encodeURIComponent(country)}`, {}, `banks-${country}`);
+  return result.data ?? [];
+}
+
+export async function resolveFlutterwaveAccount(accountNumber: string, bankCode: string) {
+  const result = await flutterwaveRequest<{ account_number?: string; account_name?: string; bank_code?: string }>("/accounts/resolve", {
+    method: "POST",
+    body: JSON.stringify({ account_number: accountNumber, account_bank: bankCode }),
+  }, `resolve-${bankCode}-${accountNumber}`);
+  return result.data;
+}
+
+export async function createFlutterwaveTransfer(input: {
+  accountBank: string; accountNumber: string; amountNaira: number; beneficiaryName: string; reference: string; narration: string;
+}) {
+  const result = await flutterwaveRequest<FlutterwaveTransfer>("/transfers", {
+    method: "POST",
+    body: JSON.stringify({ account_bank: input.accountBank, account_number: input.accountNumber, amount: input.amountNaira, currency: "NGN", beneficiary_name: input.beneficiaryName, reference: input.reference, narration: input.narration.slice(0, 120) }),
+  }, input.reference);
+  if (!result.data?.id || result.data.reference !== input.reference) throw new Error("Flutterwave did not return the expected transfer reference.");
+  return result.data;
+}
+
+export async function getFlutterwaveTransfer(id: number | string) {
+  const result = await flutterwaveRequest<FlutterwaveTransfer>(`/transfers/${encodeURIComponent(String(id))}`, {}, `transfer-${id}`);
+  return result.data;
+}
+
+export async function findFlutterwaveTransfer(reference: string) {
+  const query = new URLSearchParams({ reference });
+  const result = await flutterwaveRequest<FlutterwaveTransfer[]>(`/transfers?${query}`, {}, `transfer-ref-${reference}`);
+  return (result.data ?? []).find((transfer) => transfer.reference === reference) ?? null;
+}
+
+export type FlutterwaveSettlement = {
+  id: number; status: string; transaction_date: string; processed_date?: string; currency: string;
+  gross_amount: number; app_fee: number; merchant_fee: number; stampduty_charge: number;
+  chargeback: number; refund: number; net_amount: number; transaction_count: number;
+  disburse_ref?: string; settlement_account?: string; bank_code?: string; destination?: string;
+};
+
+export async function getFlutterwaveSettlements(input: { from?: string; to?: string; page?: number } = {}) {
+  const query = new URLSearchParams();
+  if (input.from) query.set("from", input.from);
+  if (input.to) query.set("to", input.to);
+  if (input.page) query.set("page", String(input.page));
+  const result = await flutterwaveRequest<FlutterwaveSettlement[]>(`/settlements${query.size ? `?${query}` : ""}`, {}, `settlements-${input.from ?? ""}-${input.to ?? ""}-${input.page ?? 1}`);
+  return result.data ?? [];
+}
+
+export async function createFlutterwaveRefund(input: { transactionId: number; amountNaira?: number; comments: string }) {
+  const result = await flutterwaveRequest<{ id: number; tx_id: number; flw_ref: string; amount_refunded: number; status: string }>(`/transactions/${input.transactionId}/refund`, {
+    method: "POST",
+    body: JSON.stringify({ ...(input.amountNaira !== undefined ? { amount: input.amountNaira } : {}), comments: input.comments }),
+  }, `refund-${input.comments}`);
+  if (!result.data?.id) throw new Error("Flutterwave did not return a refund record.");
+  return result.data;
+}
+
+export async function getFlutterwaveRefund(refundId: number | string) {
+  const response = await fetch(`${getFlutterwaveV3BaseUrl()}/refunds/${encodeURIComponent(String(refundId))}`, {
+    headers: makeV3Headers(`refund-status-${refundId}`),
+  });
+  return readFlutterwaveJson<{ id: number; tx_id?: number; transaction_id?: number; flw_ref: string; amount_refunded: number; status: string }>(response);
+}

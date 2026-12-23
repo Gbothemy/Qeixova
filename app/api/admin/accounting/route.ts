@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
   const from = /^\d{4}-\d{2}-\d{2}$/.test(fromInput) ? fromInput : null;
   const to = /^\d{4}-\d{2}-\d{2}$/.test(toInput) ? toInput : null;
 
-  const [ledger, countRows, businessFundRows, subscriptionRows, withdrawalRows, pendingWithdrawalRows, campaignFeeRows, rewardRows, balances, manualSummary, context] = await Promise.all([
+  const [ledger, countRows, businessFundRows, subscriptionRows, withdrawalRows, pendingWithdrawalRows, failedWithdrawalRows, refundRows, campaignFeeRows, rewardRows, balances, manualSummary, context] = await Promise.all([
     sql`
       WITH ledger AS (
         SELECT
@@ -136,9 +136,11 @@ export async function GET(req: NextRequest) {
         AND (${from}::date IS NULL OR created_at >= ${from}::date) AND (${to}::date IS NULL OR created_at < (${to}::date + INTERVAL '1 day'))
     `,
     sql`SELECT COALESCE(SUM(NULLIF(metadata->>'flutterwaveAmount','')::numeric),0)::numeric AS amount FROM business_transactions WHERE provider='flutterwave' AND type='credit' AND status='completed'`,
-    sql`SELECT COALESCE(SUM(amount_naira),0)::numeric AS amount FROM contributor_premium_subscriptions WHERE status IN ('active','expired')`,
+    sql`SELECT COALESCE(SUM(amount_naira),0)::numeric AS amount FROM contributor_premium_subscriptions WHERE status IN ('active','expired') AND provider_transaction_id IS NOT NULL`,
     sql`SELECT COALESCE(SUM(amount),0)::numeric AS amount FROM transactions WHERE type='debit' AND status='completed' AND label ILIKE 'Withdrawal to %'`,
     sql`SELECT COALESCE(SUM(amount),0)::numeric AS amount FROM transactions WHERE type='debit' AND status IN ('pending','processing') AND label ILIKE 'Withdrawal to %'`,
+    sql`SELECT COALESCE(SUM(amount),0)::numeric AS amount FROM transactions WHERE type='debit' AND status='failed' AND label ILIKE 'Withdrawal to %'`,
+    sql`SELECT COALESCE(SUM(amount),0)::numeric AS amount FROM campaign_transactions WHERE status='completed' AND transaction_type ILIKE '%refund%'`,
     sql`SELECT COALESCE(SUM(amount) FILTER (WHERE transaction_type='platform_commission'),0)::numeric AS commission, COALESCE(SUM(amount) FILTER (WHERE transaction_type='verification_fee'),0)::numeric AS verification FROM campaign_transactions WHERE status='completed' AND transaction_type IN ('platform_commission','verification_fee')`,
     sql`SELECT COALESCE(SUM(amount),0)::numeric AS amount FROM campaign_transactions WHERE status='completed' AND transaction_type='release_reward'`,
     sql`SELECT (SELECT COALESCE(SUM(balance),0)::numeric FROM businesses) AS business_qlt, (SELECT COALESCE(SUM(balance),0)::numeric FROM users) AS contributor_qlt`,
@@ -156,6 +158,8 @@ export async function GET(req: NextRequest) {
       subscriptionRevenueNaira: Number(subscriptionRows[0]?.amount ?? 0),
       contributorPayoutsQlt: Number(withdrawalRows[0]?.amount ?? 0),
       pendingContributorPayoutsQlt: Number(pendingWithdrawalRows[0]?.amount ?? 0),
+      failedContributorPayoutsQlt: Number(failedWithdrawalRows[0]?.amount ?? 0),
+      campaignRefundCreditsQlt: Number(refundRows[0]?.amount ?? 0),
       platformCommissionQlt: Number(campaignFeeRows[0]?.commission ?? 0),
       verificationFeesQlt: Number(campaignFeeRows[0]?.verification ?? 0),
       contributorRewardsQlt: Number(rewardRows[0]?.amount ?? 0),

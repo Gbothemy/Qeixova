@@ -77,6 +77,7 @@ export default function LandingPage() {
     let animId: number;
     const resize = () => { canvas.width = canvas.offsetWidth; canvas.height = canvas.offsetHeight; };
     resize();
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     window.addEventListener("resize", resize);
 
     const particles = Array.from({ length: 40 }, () => ({
@@ -123,7 +124,7 @@ export default function LandingPage() {
 
     carousel.scrollTo({
       left: activeStep * carousel.clientWidth,
-      behavior: "smooth",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
     });
   }, [activeStep]);
 
@@ -141,7 +142,7 @@ export default function LandingPage() {
   };
 
   return (
-    <div style={{ background: "var(--qeixova-color-ff-ff-ff)", color: "var(--qeixova-color-0a-0a-0a)", overflowX: "hidden" }}>
+    <div className="landingPage" style={{ background: "var(--qeixova-color-ff-ff-ff)", color: "var(--qeixova-color-0a-0a-0a)", overflowX: "hidden" }}>
 
       {/* Nav */}
       <nav style={{ position: "sticky", top: 0, zIndex: 100, background: "var(--qeixova-color-ff-ff-ff-a0_95)", backdropFilter: "blur(12px)", borderBottom: "1px solid var(--qeixova-color-e5-e5-e5)", padding: "0 5vw", display: "flex", alignItems: "center", justifyContent: "space-between", height: 60 }}>
@@ -158,13 +159,13 @@ export default function LandingPage() {
 
       {/* HERO */}
       <section style={{ background: "linear-gradient(160deg, var(--qeixova-color-fa-fa-fa) 0%, var(--qeixova-color-f2-f2-f2) 100%)", padding: "36px 5vw 52px", textAlign: "center", borderBottom: "1px solid var(--qeixova-color-e5-e5-e5)", position: "relative", overflow: "hidden" }}>
-        <canvas ref={canvasRef} id="landing-particles" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }} />
+        <canvas ref={canvasRef} id="landing-particles" aria-hidden="true" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }} />
         <div style={{ position: "absolute", top: -100, left: "50%", transform: "translateX(-50%)", width: 700, height: 700, borderRadius: "50%", background: "radial-gradient(circle, rgba(26,239,34,0.06) 0%, transparent 70%)" }} />
         <div className="animate-fade-up" style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "rgba(26,239,34,0.08)", border: "1px solid rgba(26,239,34,0.2)", borderRadius: 20, padding: "6px 16px", marginBottom: 28 }}>
           <div className="animate-pulse-glow" style={{ width: 6, height: 6, borderRadius: "50%", background: "#1AEF22" }} />
           <span style={{ fontSize: 12, color: "#1AEF22", fontWeight: 700 }}>Community-Powered Digital Growth</span>
         </div>
-        <h1 className="animate-fade-up delay-1" style={{ fontSize: "clamp(30px, 6vw, 64px)", fontWeight: 900, lineHeight: 1.05, letterSpacing: -2, maxWidth: 820, margin: "0 auto 20px", color: "var(--qeixova-color-0a-0a-0a)", position: "relative" }}>
+        <h1 className="animate-fade-up delay-1" style={{ fontSize: "clamp(30px, 6vw, 64px)", fontWeight: 900, lineHeight: 1.05, letterSpacing: "clamp(-1.8px, -0.035em, -0.8px)", maxWidth: 820, margin: "0 auto 20px", color: "var(--qeixova-color-0a-0a-0a)", position: "relative", textWrap: "balance" }}>
           Grow Your Business Through<br />
           <span className="shimmer-text">Real Human Participation.</span>
         </h1>
@@ -283,7 +284,7 @@ export default function LandingPage() {
                 {steps.map(s => (
                   <div key={s.num} style={{ minWidth: "100%", scrollSnapAlign: "start", scrollSnapStop: "always", textAlign: "center", background: "linear-gradient(135deg, var(--how-process-start), var(--how-process-end))", borderRadius: 20, padding: "48px 40px", border: "1px solid rgba(26,239,34,0.15)", boxSizing: "border-box", boxShadow: "0 0 40px rgba(26,239,34,0.05)" }}>
                     <div style={{ width: 88, height: 88, borderRadius: 24, background: "linear-gradient(135deg, #1AEF22, #06B517)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 28px", boxShadow: "0 8px 32px rgba(26,239,34,0.35)" }}>
-                      <Image src={s.icon} alt={s.title} width={40} height={40} style={{ objectFit: "contain", filter: "brightness(0)" }} />
+                      <Image src={s.icon} alt={s.title} width={40} height={40} className="landingIcon landingIcon--solid" style={{ objectFit: "contain" }} />
                     </div>
                     <h3 style={{ fontWeight: 900, fontSize: "clamp(20px, 3vw, 28px)", color: "var(--text)", marginBottom: 14, letterSpacing: -0.5 }}>{s.title}</h3>
                     <p style={{ fontSize: "clamp(14px, 1.5vw, 16px)", color: "var(--muted)", lineHeight: 1.7, maxWidth: 480, margin: "0 auto" }}>{s.desc}</p>
@@ -329,7 +330,7 @@ export default function LandingPage() {
             {businessTypes.map((b, i) => (
               <div key={b.title} className={`reveal card-hover delay-${i + 1}`} style={{ background: "var(--qeixova-color-f5-f5-f5)", borderRadius: 18, padding: "24px 20px", border: "1px solid var(--qeixova-color-e5-e5-e5)" }}>
                 <div style={{ width: 48, height: 48, borderRadius: 13, background: "rgba(26,239,34,0.06)", border: "1px solid rgba(26,239,34,0.1)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 14 }}>
-                  <Image src={b.icon} alt={b.title} width={24} height={24} style={{ objectFit: "contain", filter: "invert(58%) sepia(98%) saturate(400%) hue-rotate(83deg) brightness(110%)" }} />
+                  <Image src={b.icon} alt={b.title} width={24} height={24} className="landingIcon landingIcon--accent" style={{ objectFit: "contain" }} />
                 </div>
                 <h3 style={{ fontWeight: 800, fontSize: 14, color: "var(--qeixova-color-0a-0a-0a)", marginBottom: 8 }}>{b.title}</h3>
                 <p style={{ fontSize: 13, color: "var(--qeixova-color-44-44-44)", lineHeight: 1.6 }}>{b.desc}</p>
@@ -415,7 +416,7 @@ export default function LandingPage() {
             {whyFeatures.map((f, i) => (
               <div key={f.title} className={`reveal card-hover delay-${i + 1}`} style={{ background: "var(--qeixova-color-f5-f5-f5)", borderRadius: 16, padding: "22px 18px", border: "1px solid var(--qeixova-color-e5-e5-e5)" }}>
                 <div style={{ width: 40, height: 40, borderRadius: 11, background: "rgba(26,239,34,0.06)", border: "1px solid rgba(26,239,34,0.1)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 14 }}>
-                  <Image src={f.icon} alt={f.title} width={20} height={20} style={{ objectFit: "contain", filter: "invert(58%) sepia(98%) saturate(400%) hue-rotate(83deg) brightness(110%)" }} />
+                  <Image src={f.icon} alt={f.title} width={20} height={20} className="landingIcon landingIcon--accent" style={{ objectFit: "contain" }} />
                 </div>
                 <h3 style={{ fontWeight: 800, fontSize: 14, color: "var(--qeixova-color-0a-0a-0a)", marginBottom: 6 }}>{f.title}</h3>
                 <p style={{ fontSize: 12, color: "var(--qeixova-color-44-44-44)", lineHeight: 1.6 }}>{f.desc}</p>
@@ -436,7 +437,7 @@ export default function LandingPage() {
             {campaignTypes.map((c, i) => (
               <div key={c.title} className={`reveal card-hover delay-${i + 1}`} style={{ background: "var(--qeixova-color-f5-f5-f5)", borderRadius: 16, padding: "22px 18px", border: "1px solid var(--qeixova-color-e5-e5-e5)" }}>
                 <div style={{ width: 44, height: 44, borderRadius: 12, background: "rgba(26,239,34,0.06)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 14 }}>
-                  <Image src={c.icon} alt={c.title} width={24} height={24} className="theme-icon" style={{ objectFit: "contain" }} />
+                  <Image src={c.icon} alt={c.title} width={24} height={24} className="theme-icon landingIcon" style={{ objectFit: "contain" }} />
                 </div>
                 <h3 style={{ fontWeight: 700, fontSize: 14, color: "var(--qeixova-color-0a-0a-0a)", marginBottom: 6 }}>{c.title}</h3>
                 <p style={{ fontSize: 12, color: "var(--qeixova-color-44-44-44)", lineHeight: 1.6 }}>{c.desc}</p>

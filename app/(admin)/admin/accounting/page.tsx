@@ -27,6 +27,8 @@ type AccountingData = {
     subscriptionRevenueNaira: number;
     contributorPayoutsQlt: number;
     pendingContributorPayoutsQlt: number;
+    failedContributorPayoutsQlt: number;
+    campaignRefundCreditsQlt: number;
     platformCommissionQlt: number;
     verificationFeesQlt: number;
     contributorRewardsQlt: number;
@@ -36,6 +38,7 @@ type AccountingData = {
     recordedPaymentsNaira: number;
   };
 };
+type FinancialAccount = { code?:string;account_type: string; normal_balance_minor: string };
 
 const money = (value: number) => `₦${Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const qlt = (value: number) => `${Number(value || 0).toLocaleString()} QLT`;
@@ -47,6 +50,7 @@ const tdStyle: React.CSSProperties = { padding: "12px 13px", fontSize: 12, color
 
 export default function AccountingPage() {
   const [data, setData] = useState<AccountingData | null>(null);
+  const [financial, setFinancial] = useState<{ pnl: FinancialAccount[]; balance: FinancialAccount[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -77,9 +81,27 @@ export default function AccountingPage() {
 
   useEffect(() => { void load(); }, [load]);
 
+  useEffect(() => {
+    const period = new URLSearchParams({ from, to });
+    Promise.all(["profit_and_loss", "balance_sheet"].map(async (report) => {
+      const response = await fetch(`/api/admin/accounting/reports?${new URLSearchParams({ ...Object.fromEntries(period), report })}`, { cache: "no-store" });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Financial summary could not be loaded.");
+      return body.records as FinancialAccount[];
+    })).then(([pnl, balance]) => setFinancial({ pnl, balance })).catch(() => setFinancial(null));
+  }, [from, to]);
+
   const summary = data?.summary;
   const cashReceived = useMemo(() => summary ? summary.businessFundingNaira + summary.subscriptionRevenueNaira + summary.recordedReceiptsNaira : 0, [summary]);
   const cashPaid = useMemo(() => summary ? summary.contributorPayoutsQlt / 10 + summary.recordedPaymentsNaira : 0, [summary]);
+  const revenueMinor = financial?.pnl.filter(row => row.account_type === "revenue").reduce<bigint>((sum, row) => sum + BigInt(row.normal_balance_minor || "0"), BigInt(0)) ?? BigInt(0);
+  const expenseMinor = financial?.pnl.filter(row => row.account_type === "expense").reduce<bigint>((sum, row) => sum + BigInt(row.normal_balance_minor || "0"), BigInt(0)) ?? BigInt(0);
+  const assetMinor = financial?.balance.filter(row => row.account_type === "asset").reduce<bigint>((sum, row) => sum + BigInt(row.normal_balance_minor || "0"), BigInt(0)) ?? BigInt(0);
+  const liabilityMinor = financial?.balance.filter(row => row.account_type === "liability").reduce<bigint>((sum, row) => sum + BigInt(row.normal_balance_minor || "0"), BigInt(0)) ?? BigInt(0);
+  const bankCashMinor = financial?.balance.filter(row => ["1020","1030"].includes(String(row.code))).reduce<bigint>((sum,row)=>sum+BigInt(row.normal_balance_minor||"0"),BigInt(0))??BigInt(0);
+  const campaignLiabilityMinor = BigInt(financial?.balance.find(row=>row.code==="2010")?.normal_balance_minor||"0");
+  const contributorPayableMinor = BigInt(financial?.balance.find(row=>row.code==="2020")?.normal_balance_minor||"0");
+  const displayMinor = (value: bigint) => { const amount = value < BigInt(0) ? -value : value; return `${value < BigInt(0) ? "−" : ""}₦${(amount / BigInt(100)).toLocaleString("en-NG")}.${String(amount % BigInt(100)).padStart(2, "0")}`; };
 
   async function submitEntry(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -124,7 +146,15 @@ export default function AccountingPage() {
           <h1 style={{ margin: "0 0 7px", fontSize: 27, fontWeight: 800, color: "var(--qeixova-color-1a-1a-1a)" }}>Accounting</h1>
           <p style={{ margin: 0, color: "#667085", fontSize: 13, maxWidth: 760, lineHeight: 1.55 }}>Trace business funding, subscriptions, contributor payouts, campaign allocations, platform fees, and recorded off-platform payments in one place.</p>
         </div>
-        <button type="button" onClick={exportCurrentPage} disabled={!data?.ledger.length} style={{ border: "1px solid #d0d5dd", background: "var(--qeixova-color-ff-ff-ff)", color: "var(--qeixova-color-1a-1a-1a)", borderRadius: 9, padding: "10px 13px", fontWeight: 750, cursor: "pointer" }}>Export current page CSV</button>
+        <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
+          <a href="/admin/accounting/general-ledger" style={{ border: "1px solid #d0d5dd", background: "var(--qeixova-color-ff-ff-ff)", color: "var(--qeixova-color-1a-1a-1a)", borderRadius: 9, padding: "10px 13px", fontWeight: 750, textDecoration: "none", fontSize: 13 }}>General ledger</a>
+          <a href="/admin/accounting/expenses" style={{ border: "1px solid #d0d5dd", background: "var(--qeixova-color-ff-ff-ff)", color: "var(--qeixova-color-1a-1a-1a)", borderRadius: 9, padding: "10px 13px", fontWeight: 750, textDecoration: "none", fontSize: 13 }}>Expenses</a>
+          <a href="/admin/accounting/revenues" style={{ border: "1px solid #d0d5dd", background: "var(--qeixova-color-ff-ff-ff)", color: "var(--qeixova-color-1a-1a-1a)", borderRadius: 9, padding: "10px 13px", fontWeight: 750, textDecoration: "none", fontSize: 13 }}>Revenue</a>
+          <a href="/admin/accounting/reports" style={{ border: "1px solid #d0d5dd", background: "var(--qeixova-color-ff-ff-ff)", color: "var(--qeixova-color-1a-1a-1a)", borderRadius: 9, padding: "10px 13px", fontWeight: 750, textDecoration: "none", fontSize: 13 }}>Financial reports</a>
+          <a href="/admin/accounting/controls" style={{ border: "1px solid #d0d5dd", background: "var(--qeixova-color-ff-ff-ff)", color: "var(--qeixova-color-1a-1a-1a)", borderRadius: 9, padding: "10px 13px", fontWeight: 750, textDecoration: "none", fontSize: 13 }}>Tax & reconciliation</a>
+          <a href="/admin/accounting/refunds" style={{ border: "1px solid #d0d5dd", background: "var(--qeixova-color-ff-ff-ff)", color: "var(--qeixova-color-1a-1a-1a)", borderRadius: 9, padding: "10px 13px", fontWeight: 750, textDecoration: "none", fontSize: 13 }}>Cash refunds</a>
+          <button type="button" onClick={exportCurrentPage} disabled={!data?.ledger.length} style={{ border: "1px solid #d0d5dd", background: "var(--qeixova-color-ff-ff-ff)", color: "var(--qeixova-color-1a-1a-1a)", borderRadius: 9, padding: "10px 13px", fontWeight: 750, cursor: "pointer" }}>Export current page CSV</button>
+        </div>
       </header>
 
       <div role="note" style={{ ...cardStyle, background: "#fffbeb", borderColor: "#f6d98b", color: "#754c00", fontSize: 12, lineHeight: 1.6 }}>
@@ -135,9 +165,19 @@ export default function AccountingPage() {
       {notice && <div role="status" style={{ ...cardStyle, borderColor: "#b7e4c7", color: "#137547" }}>{notice}</div>}
 
       <section aria-label="Account overview" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 12 }}>
+        <article style={cardStyle}><span style={labelStyle}>Posted revenue</span><strong style={{ fontSize: 22 }}>{financial ? displayMinor(revenueMinor) : "—"}</strong><p style={{ margin: "7px 0 0", fontSize: 11, color: "#667085" }}>Recognized NGN revenue from posted journals</p></article>
+        <article style={cardStyle}><span style={labelStyle}>Posted expenses</span><strong style={{ fontSize: 22 }}>{financial ? displayMinor(expenseMinor) : "—"}</strong><p style={{ margin: "7px 0 0", fontSize: 11, color: "#667085" }}>Accrual expenses from posted journals</p></article>
+        <article style={cardStyle}><span style={labelStyle}>Net profit / (loss)</span><strong style={{ fontSize: 22 }}>{financial ? displayMinor(revenueMinor-expenseMinor) : "—"}</strong><p style={{ margin: "7px 0 0", fontSize: 11, color: "#667085" }}>Posted revenue less posted expenses for selected period</p></article>
+        <article style={cardStyle}><span style={labelStyle}>Posted assets</span><strong style={{ fontSize: 22 }}>{financial ? displayMinor(assetMinor) : "—"}</strong><p style={{ margin: "7px 0 0", fontSize: 11, color: "#667085" }}>NGN asset balances in the general ledger</p></article>
+        <article style={cardStyle}><span style={labelStyle}>Posted liabilities</span><strong style={{ fontSize: 22 }}>{financial ? displayMinor(liabilityMinor) : "—"}</strong><p style={{ margin: "7px 0 0", fontSize: 11, color: "#667085" }}>NGN liability balances in the general ledger</p></article>
+        <article style={cardStyle}><span style={labelStyle}>Bank and cash ledger balance</span><strong style={{ fontSize: 22 }}>{financial ? displayMinor(bankCashMinor) : "—"}</strong><p style={{ margin: "7px 0 0", fontSize: 11, color: "#667085" }}>Posted bank/cash accounts; compare with statement reconciliation</p></article>
+        <article style={cardStyle}><span style={labelStyle}>Campaign funds held</span><strong style={{ fontSize: 22 }}>{financial ? displayMinor(campaignLiabilityMinor) : "—"}</strong><p style={{ margin: "7px 0 0", fontSize: 11, color: "#667085" }}>NGN campaign/customer liability balance</p></article>
+        <article style={cardStyle}><span style={labelStyle}>Contributor earnings payable</span><strong style={{ fontSize: 22 }}>{financial ? displayMinor(contributorPayableMinor) : "—"}</strong><p style={{ margin: "7px 0 0", fontSize: 11, color: "#667085" }}>NGN accrued reward liability from posted entries</p></article>
         <article style={cardStyle}><span style={labelStyle}>Recorded cash received</span><strong style={{ fontSize: 22 }}>{money(cashReceived)}</strong><p style={{ margin: "7px 0 0", fontSize: 11, color: "#667085" }}>Business funding + subscriptions + cashbook receipts</p></article>
         <article style={cardStyle}><span style={labelStyle}>Recorded cash paid</span><strong style={{ fontSize: 22 }}>{money(cashPaid)}</strong><p style={{ margin: "7px 0 0", fontSize: 11, color: "#667085" }}>Completed contributor payouts + cashbook payments</p></article>
         <article style={cardStyle}><span style={labelStyle}>Pending contributor payouts</span><strong style={{ fontSize: 22 }}>{qlt(summary?.pendingContributorPayoutsQlt ?? 0)}</strong><p style={{ margin: "7px 0 0", fontSize: 11, color: "#667085" }}>Requests not yet marked paid</p></article>
+        <article style={cardStyle}><span style={labelStyle}>Failed withdrawals</span><strong style={{ fontSize: 22 }}>{qlt(summary?.failedContributorPayoutsQlt ?? 0)}</strong><p style={{ margin: "7px 0 0", fontSize: 11, color: "#667085" }}>Failed QLT withdrawal requests</p></article>
+        <article style={cardStyle}><span style={labelStyle}>Campaign refund credits</span><strong style={{ fontSize: 22 }}>{qlt(summary?.campaignRefundCreditsQlt ?? 0)}</strong><p style={{ margin: "7px 0 0", fontSize: 11, color: "#667085" }}>QLT credits returned to campaign owners</p></article>
         <article style={cardStyle}><span style={labelStyle}>Campaign reward releases</span><strong style={{ fontSize: 22 }}>{qlt(summary?.contributorRewardsQlt ?? 0)}</strong><p style={{ margin: "7px 0 0", fontSize: 11, color: "#667085" }}>QLT allocated to approved participants</p></article>
         <article style={cardStyle}><span style={labelStyle}>Platform commission earned</span><strong style={{ fontSize: 22 }}>{qlt(summary?.platformCommissionQlt ?? 0)}</strong><p style={{ margin: "7px 0 0", fontSize: 11, color: "#667085" }}>Completed campaign commission entries</p></article>
         <article style={cardStyle}><span style={labelStyle}>Verification fees earned</span><strong style={{ fontSize: 22 }}>{qlt(summary?.verificationFeesQlt ?? 0)}</strong><p style={{ margin: "7px 0 0", fontSize: 11, color: "#667085" }}>Completed campaign verification entries</p></article>

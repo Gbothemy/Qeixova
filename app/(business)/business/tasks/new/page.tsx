@@ -7,6 +7,8 @@ import BusinessLoading from "@/components/BusinessLoading";
 import BusinessSidebar from "@/components/BusinessSidebar";
 import BusinessBottomNav from "@/components/BusinessBottomNav";
 import { INTEREST_OPTIONS } from "@/lib/interestTaxonomy";
+import VideoLinkInspector, { type VideoCampaignEstimate } from "@/components/VideoLinkInspector";
+import { estimateVideoDataAllowance } from "@/lib/campaignVideoPricing";
 
 type MissionCategory = {
   id: string;
@@ -102,7 +104,7 @@ const QLT_PER_NAIRA = 10;
 const MIN_REWARD_NAIRA = 30;
 const COMMISSION_RATE = 0.2;
 const VERIFICATION_RATE = 0.1;
-const VISIBILITY_ACTIONS = ["Keep visible for 12 hours", "Keep visible for 24 hours"] as const;
+const VISIBILITY_ACTIONS = ["Keep visible for 6 hours", "Keep visible for 12 hours", "Keep visible for 24 hours"] as const;
 const missionCategories: MissionCategory[] = [
   {
     id: "content",
@@ -436,24 +438,24 @@ const goalInfo: Record<string, GoalInfo> = {
 const pricingOptions: PricingOption[] = [
   { id: "content-whatsapp-status", categoryId: "content", bundleId: "story-status", label: "WhatsApp status post", platform: "WhatsApp", rewardQlt: 1200, actionHint: "Post to WhatsApp status and submit screenshot proof" },
   { id: "content-instagram-status", categoryId: "content", bundleId: "story-status", label: "Instagram status post", platform: "Instagram", rewardQlt: 700, actionHint: "Post to Instagram status and submit screenshot proof" },
-  { id: "content-facebook-status", categoryId: "content", bundleId: "story-status", label: "Facebook status post", platform: "Facebook", rewardQlt: 750, actionHint: "Post to Facebook status and submit screenshot proof" },
+  { id: "content-facebook-status", categoryId: "content", bundleId: "story-status", label: "Facebook status post", platform: "Facebook", rewardQlt: 1050, actionHint: "Post to Facebook status and submit screenshot proof" },
   { id: "content-telegram-status", categoryId: "content", bundleId: "story-status", label: "Telegram status post", platform: "Telegram", rewardQlt: 500, actionHint: "Post to Telegram status and submit screenshot proof" },
-  { id: "content-tiktok-status", categoryId: "content", bundleId: "story-status", label: "TikTok status post", platform: "TikTok", rewardQlt: 800, actionHint: "Post to TikTok status and submit screenshot proof" },
+  { id: "content-tiktok-status", categoryId: "content", bundleId: "story-status", label: "TikTok status post", platform: "TikTok", rewardQlt: 1050, actionHint: "Post to TikTok status and submit screenshot proof" },
   { id: "content-snapchat-status", categoryId: "content", bundleId: "story-status", label: "Snapchat status post", platform: "Snapchat", rewardQlt: 600, actionHint: "Post to Snapchat status/story and submit screenshot proof" },
   { id: "content-whatsapp-group", categoryId: "content", bundleId: "community-distribution", label: "WhatsApp group share", platform: "WhatsApp Groups", rewardQlt: 1500, actionHint: "Share to a WhatsApp group/community and submit proof" },
   { id: "content-facebook-group", categoryId: "content", bundleId: "community-distribution", label: "Facebook group share", platform: "Facebook Groups", rewardQlt: 1800, actionHint: "Share to a Facebook group and submit proof" },
   { id: "content-telegram-community", categoryId: "content", bundleId: "community-distribution", label: "Telegram community share", platform: "Telegram Communities", rewardQlt: 1600, actionHint: "Share to a Telegram community and submit proof" },
-  { id: "video-tiktok-share", categoryId: "content", bundleId: "short-video", label: "TikTok Share", platform: "TikTok", rewardQlt: 3000, actionHint: "Share the short video on TikTok and submit proof" },
+  { id: "video-tiktok-share", categoryId: "content", bundleId: "short-video", label: "TikTok Share", platform: "TikTok", rewardQlt: 2250, actionHint: "Share the short video on TikTok and submit proof" },
   { id: "video-instagram-reel", categoryId: "content", bundleId: "short-video", label: "Instagram Reel Share", platform: "Instagram Reels", rewardQlt: 4000, actionHint: "Share the reel on Instagram and submit proof" },
-  { id: "video-facebook-reel", categoryId: "content", bundleId: "short-video", label: "Facebook Reel Share", platform: "Facebook Reels", rewardQlt: 4000, actionHint: "Share the reel on Facebook and submit proof" },
+  { id: "video-facebook-reel", categoryId: "content", bundleId: "short-video", label: "Facebook Reel Share", platform: "Facebook Reels", rewardQlt: 2250, actionHint: "Share the reel on Facebook and submit proof" },
   { id: "video-youtube-shorts", categoryId: "content", bundleId: "short-video", label: "YouTube Shorts Share", platform: "YouTube Shorts", rewardQlt: 3000, actionHint: "Share as a YouTube Short and submit proof" },
   { id: "video-whatsapp-status", categoryId: "content", bundleId: "short-video", label: "WhatsApp Status Video Share", platform: "WhatsApp Status", rewardQlt: 4500, actionHint: "Share the video on WhatsApp Status and submit proof" },
   { id: "video-x-twitter", categoryId: "content", bundleId: "short-video", label: "X (Twitter) Share", platform: "X (Twitter)", rewardQlt: 4000, actionHint: "Share the short video on X and submit proof" },
   { id: "music-whatsapp-status", categoryId: "music", bundleId: "story-status", label: "WhatsApp music status promo", platform: "WhatsApp", rewardQlt: 1200, actionHint: "Post the approved song link, cover art, or music promo to WhatsApp status and submit screenshot proof" },
   { id: "music-instagram-story", categoryId: "music", bundleId: "story-status", label: "Instagram music story promo", platform: "Instagram", rewardQlt: 700, actionHint: "Post the approved music promo to Instagram story and submit screenshot proof" },
-  { id: "music-facebook-story", categoryId: "music", bundleId: "story-status", label: "Facebook music story promo", platform: "Facebook", rewardQlt: 750, actionHint: "Post the approved music promo to Facebook story and submit screenshot proof" },
+  { id: "music-facebook-story", categoryId: "music", bundleId: "story-status", label: "Facebook music story promo", platform: "Facebook", rewardQlt: 1050, actionHint: "Post the approved music promo to Facebook story and submit screenshot proof" },
   { id: "music-telegram-status", categoryId: "music", bundleId: "story-status", label: "Telegram music status promo", platform: "Telegram", rewardQlt: 500, actionHint: "Post the approved music promo to Telegram status/story and submit screenshot proof" },
-  { id: "music-tiktok-story", categoryId: "music", bundleId: "story-status", label: "TikTok music story promo", platform: "TikTok", rewardQlt: 800, actionHint: "Post the approved music promo to TikTok story and submit screenshot proof" },
+  { id: "music-tiktok-story", categoryId: "music", bundleId: "story-status", label: "TikTok music story promo", platform: "TikTok", rewardQlt: 1050, actionHint: "Post the approved music promo to TikTok story and submit screenshot proof" },
   { id: "music-snapchat-status", categoryId: "music", bundleId: "story-status", label: "Snapchat music status promo", platform: "Snapchat", rewardQlt: 600, actionHint: "Post the approved music promo to Snapchat status/story and submit screenshot proof" },
   { id: "music-audiomack-link", categoryId: "music", bundleId: "streaming-awareness", label: "Audiomack link promotion", platform: "Audiomack", rewardQlt: 1000, actionHint: "Share or post the Audiomack music link as instructed and submit screenshot proof" },
   { id: "music-spotify-link", categoryId: "music", bundleId: "streaming-awareness", label: "Spotify link promotion", platform: "Spotify", rewardQlt: 1100, actionHint: "Share or post the Spotify music link as instructed and submit screenshot proof" },
@@ -465,8 +467,8 @@ const pricingOptions: PricingOption[] = [
   { id: "music-promo-url", categoryId: "music", bundleId: "streaming-awareness", label: "Promo URL promotion", platform: "Promo URL", rewardQlt: 1000, actionHint: "Share or post the music promo URL as instructed and submit screenshot proof" },
   { id: "music-whatsapp-video", categoryId: "music", bundleId: "short-video", label: "WhatsApp Status Video music promo", platform: "WhatsApp Status Video", rewardQlt: 1400, actionHint: "Post the approved music video promo to WhatsApp Status and submit screenshot proof" },
   { id: "music-instagram-reel", categoryId: "music", bundleId: "short-video", label: "Instagram Reel music promo", platform: "Instagram Reel", rewardQlt: 2000, actionHint: "Create or repost an Instagram Reel using the approved music promo asset or link and submit proof" },
-  { id: "music-facebook-reel", categoryId: "music", bundleId: "short-video", label: "Facebook Reel music promo", platform: "Facebook Reel", rewardQlt: 1800, actionHint: "Create or repost a Facebook Reel using the approved music promo asset or link and submit proof" },
-  { id: "music-tiktok-video", categoryId: "music", bundleId: "short-video", label: "TikTok Video music promo", platform: "TikTok Video", rewardQlt: 2000, actionHint: "Create or repost a TikTok video using the approved music promo asset or link and submit proof" },
+  { id: "music-facebook-reel", categoryId: "music", bundleId: "short-video", label: "Facebook Reel music promo", platform: "Facebook Reel", rewardQlt: 2250, actionHint: "Create or repost a Facebook Reel using the approved music promo asset or link and submit proof" },
+  { id: "music-tiktok-video", categoryId: "music", bundleId: "short-video", label: "TikTok Video music promo", platform: "TikTok Video", rewardQlt: 2250, actionHint: "Create or repost a TikTok video using the approved music promo asset or link and submit proof" },
   { id: "music-youtube-shorts", categoryId: "music", bundleId: "short-video", label: "YouTube Shorts music promo", platform: "YouTube Shorts", rewardQlt: 1900, actionHint: "Create or repost a YouTube Short using the approved music promo asset or link and submit proof" },
   { id: "music-snapchat-spotlight", categoryId: "music", bundleId: "short-video", label: "Snapchat Spotlight music promo", platform: "Snapchat Spotlight", rewardQlt: 1500, actionHint: "Create or repost a Snapchat Spotlight using the approved music promo asset or link and submit proof" },
   { id: "community-24h", categoryId: "community", bundleId: "community-expansion", label: "Join community + 24-hour retention", platform: "Community", rewardQlt: 800, actionHint: "Join the community, stay for 24 hours, and submit proof" },
@@ -487,6 +489,29 @@ const pricingOptions: PricingOption[] = [
   { id: "feedback-market-research", categoryId: "feedback", bundleId: "user-feedback", label: "Market research response", platform: "Research Brief", rewardQlt: 4000, actionHint: "Review the research brief and answer the audience, demand, pricing, or positioning questions" },
   { id: "feedback-detailed-review", categoryId: "feedback", bundleId: "user-feedback", label: "Detailed review", platform: "Review Form", rewardQlt: 5000, actionHint: "Submit a detailed review with useful observations and clear reasoning" },
 ];
+
+const TEXT_POST_DURATION_REWARDS_QLT: Record<number, number> = { 6: 700, 12: 1050, 24: 1400 };
+const VIDEO_POST_DURATION_REWARDS_QLT: Record<number, number> = { 6: 1500, 12: 2250, 24: 3000 };
+const DURATION_PRICED_OPTION_IDS = [
+  "content-facebook-status", "content-tiktok-status", "music-facebook-story", "music-tiktok-story",
+  "video-tiktok-share", "video-facebook-reel", "music-facebook-reel", "music-tiktok-video",
+];
+
+function getVisibilityHours(actions: string[]) {
+  const match = actions.find((action) => /keep .*visible for \d+ hours?/i.test(action))?.match(/(\d+)\s*hours?/i);
+  return match ? Number(match[1]) : 12;
+}
+
+function getDurationAdjustedPricing(option: PricingOption, visibilityHours: number): PricingOption {
+  const isTextStoryPost = option.bundleId === "story-status"
+    && ["Facebook", "TikTok"].includes(option.platform)
+    && ["content-facebook-status", "content-tiktok-status", "music-facebook-story", "music-tiktok-story"].includes(option.id);
+  const isVideoPost = option.bundleId === "short-video"
+    && ["video-tiktok-share", "video-facebook-reel", "music-facebook-reel", "music-tiktok-video"].includes(option.id);
+  if (isTextStoryPost) return { ...option, rewardQlt: TEXT_POST_DURATION_REWARDS_QLT[visibilityHours] ?? TEXT_POST_DURATION_REWARDS_QLT[12] };
+  if (isVideoPost) return { ...option, rewardQlt: VIDEO_POST_DURATION_REWARDS_QLT[visibilityHours] ?? VIDEO_POST_DURATION_REWARDS_QLT[12] };
+  return option;
+}
 
 function toQlt(naira: number) {
   return Math.round(naira * QLT_PER_NAIRA);
@@ -944,6 +969,7 @@ export default function NewCampaignPage() {
   const [platformCaptions, setPlatformCaptions] = useState<Record<string, string>>({});
   const [customMissionSteps, setCustomMissionSteps] = useState("");
   const [contentLink, setContentLink] = useState("");
+  const [videoEstimate, setVideoEstimate] = useState<VideoCampaignEstimate | null>(null);
   const [assetName, setAssetName] = useState("");
   const [assetPreviewUrl, setAssetPreviewUrl] = useState("");
   const [assetDataUrl, setAssetDataUrl] = useState("");
@@ -980,8 +1006,19 @@ export default function NewCampaignPage() {
   const reach = useMemo(() => reachPackages.find((item) => item.id === reachId) ?? reachPackages[0], [reachId]);
   const contributorCount = Math.max(1, Number(customContributors) || reach.contributors);
   const pricingChoices = useMemo(() => bundle ? getPricingOptions(category.id, bundle.id, goal) : [], [bundle, category.id, goal]);
-  const selectedPricingOptions = useMemo(() => pricingChoices.filter((item) => selectedPricingIds.includes(item.id)), [pricingChoices, selectedPricingIds]);
+  const visibilityHours = getVisibilityHours(actions);
+  const selectedPricingOptions = useMemo(() => pricingChoices
+    .filter((item) => selectedPricingIds.includes(item.id))
+    .map((item) => getDurationAdjustedPricing(item, visibilityHours)), [pricingChoices, selectedPricingIds, visibilityHours]);
+  const selectedPlatformCount = new Set(selectedPricingOptions.map((option) => option.platform.trim().toLowerCase()).filter(Boolean)).size;
   const selectedPricingLabel = summarizePricingOptions(selectedPricingOptions);
+  const videoAllowance = useMemo(() => videoEstimate ? estimateVideoDataAllowance({
+    fileSizeBytes: videoEstimate.estimatedSourceBytes,
+    activity: videoEstimate.activity,
+    config: videoEstimate.pricingConfig,
+    contributorCount,
+    platformCount: selectedPlatformCount,
+  }) : null, [contributorCount, selectedPlatformCount, videoEstimate]);
   const activeTargetLocations = useMemo(() => targetLocations.filter(isTargetLocationFilled), [targetLocations]);
   const locationSummary = locationMode === "nationwide"
     ? "Nationwide"
@@ -997,7 +1034,9 @@ export default function NewCampaignPage() {
     }
     return getRewardRecommendation(category.id, goal, bundle?.id ?? "", contentType);
   }, [bundle, category.id, contentType, goal, selectedPricingLabel, selectedPricingOptions]);
-  const pricing = useMemo(() => buildPricing(reward.naira, contributorCount), [contributorCount, reward.naira]);
+  const isVideoCampaign = /video|reel|short/i.test(contentType);
+  const videoAllowanceNaira = videoAllowance?.allowanceNairaPerContributor ?? 0;
+  const pricing = useMemo(() => buildPricing(reward.naira + videoAllowanceNaira, contributorCount), [contributorCount, reward.naira, videoAllowanceNaira]);
   const selectedPlatforms = selectedPricingOptions.length > 0 ? selectedPricingOptions.map((option) => option.platform) : (bundle?.platforms ?? []);
   const progress = Math.round(((stepIndex + 1) / steps.length) * 100);
   const heroCopy = stepHeroCopy[stepIndex] ?? stepHeroCopy[0];
@@ -1007,6 +1046,7 @@ export default function NewCampaignPage() {
   const acceptsLink = contentRequirement.mode !== "upload";
   const hasUploadedAsset = assetName.trim().length > 0;
   const hasContentLink = contentLink.trim().length >= 3;
+  const handleVideoEstimateChange = useCallback((estimate: VideoCampaignEstimate | null) => setVideoEstimate(estimate), []);
   const hasCampaignAsset = hasContentLink || hasUploadedAsset;
   const hasPricingSelection = Boolean(bundle && selectedPricingOptions.length > 0);
   const hasLocationTarget = locationMode === "nationwide" || activeTargetLocations.length > 0;
@@ -1038,6 +1078,7 @@ export default function NewCampaignPage() {
     title.trim().length >= 4 ? "" : "campaign title",
     objective.trim().length >= 10 ? "" : "campaign objective",
     hasCampaignAsset ? "" : "campaign link or attached asset",
+    isVideoCampaign && hasContentLink && !videoEstimate ? "checked video size and data estimate" : "",
     hasPricingSelection ? "" : "selected platform",
     hasRequiredCampaignCaptions ? "" : useGeneralCaptionForPlatforms ? "general caption for selected platforms" : "caption for every selected platform",
     hasContributorActions ? "" : category.id === "apps" ? "app test instructions" : "required mission actions",
@@ -1046,7 +1087,7 @@ export default function NewCampaignPage() {
   ].filter(Boolean);
   const canSubmit = missingLaunchFields.length === 0;
   const canContinueStep = (
-    (stepIndex !== 2 || hasCampaignAsset)
+    (stepIndex !== 2 || (hasCampaignAsset && (!isVideoCampaign || !hasContentLink || Boolean(videoEstimate))))
     && (stepIndex !== 3 || (hasPricingSelection && hasRequiredCampaignCaptions))
     && (stepIndex !== 4 || hasContributorActions)
     && (stepIndex !== 5 || hasLocationTarget)
@@ -1519,6 +1560,10 @@ export default function NewCampaignPage() {
       setError("Add a campaign link or attach an asset before continuing.");
       return;
     }
+    if (stepIndex === 2 && isVideoCampaign && hasContentLink && !videoEstimate) {
+      setError("Check the video link and choose an estimated size before continuing.");
+      return;
+    }
     if (stepIndex === 3 && !hasPricingSelection) {
       setError("Select a bundle and at least one platform before continuing.");
       return;
@@ -1581,7 +1626,7 @@ export default function NewCampaignPage() {
     const payload = {
       title: title.trim(),
       category: category.apiCategory,
-      reward: String(pricing.rewardQlt),
+      reward: String(isVideoCampaign && hasContentLink ? toQlt(reward.naira) : pricing.rewardQlt),
       duration: reach.duration,
       instructions,
       steps: contributorSteps,
@@ -1618,6 +1663,11 @@ export default function NewCampaignPage() {
         assetDataUrl,
         assetMimeType,
         contentLink: contentLink.trim(),
+        videoDataEstimate: videoEstimate ? {
+          activity: videoEstimate.activity,
+          manualSizeBand: videoEstimate.manualSizeBand,
+          manualOver500Mb: videoEstimate.manualSizeBand === "over_500" ? Math.round(videoEstimate.estimatedSourceBytes / 1_000_000) : null,
+        } : null,
         bundleId: bundle?.id ?? null,
         selectedPricingIds: selectedPricingOptions.map((option) => option.id),
         selectedPricingLabel: selectedPricingLabel || null,
@@ -1846,8 +1896,9 @@ export default function NewCampaignPage() {
                 {acceptsLink && (
                   <label className="fieldBlock">
                     {category.contentLabel} <small>{contentRequirement.linkLabel}</small>
-                    <input value={contentLink} onChange={(event) => setContentLink(event.target.value)} placeholder="Add link of the content or campaign" />
+                    <input value={contentLink} onChange={(event) => { setContentLink(event.target.value); setVideoEstimate(null); }} placeholder="Add link of the content or campaign" />
                     <span className="fieldHelp">{contentRequirement.linkHint}</span>
+                    {isVideoCampaign && contentLink.trim().length >= 3 && <VideoLinkInspector url={contentLink} contributorCount={contributorCount} platformCount={selectedPlatformCount} onEstimateChange={handleVideoEstimateChange} />}
                   </label>
                 )}
                 <label className="fieldBlock captionField">
@@ -1901,7 +1952,13 @@ export default function NewCampaignPage() {
                                   <strong>{option.label}</strong>
                                   <small>{option.platform}</small>
                                 </span>
-                                <em>{option.rewardQlt.toLocaleString()} QLT</em>
+                                <em>{(() => {
+                                  const pricedOption = getDurationAdjustedPricing(option, getVisibilityHours(actions));
+                                  const nairaPrice = pricedOption.rewardQlt / QLT_PER_NAIRA;
+                                  return DURATION_PRICED_OPTION_IDS.includes(option.id)
+                                    ? `₦${nairaPrice.toLocaleString()} · ${pricedOption.rewardQlt.toLocaleString()} QLT`
+                                    : `${option.rewardQlt.toLocaleString()} QLT`;
+                                })()}</em>
                               </label>
                             )) : (
                               <p className="emptyPricing">No fixed platform option is configured for this bundle yet.</p>
@@ -2275,6 +2332,13 @@ export default function NewCampaignPage() {
                   contributorCount={contributorCount}
                   duration={reach.duration}
                   totalCostQlt={pricing.totalQlt}
+                  videoAllowanceQlt={videoAllowance?.allowanceQltPerContributor ?? 0}
+                  videoAllowanceNaira={videoAllowance?.allowanceNairaPerContributor ?? 0}
+                  videoEstimatedTransferMb={videoAllowance?.estimatedTransferMb ?? 0}
+                  videoSubtotalTransferMb={videoAllowance?.subtotalTransferMb ?? 0}
+                  videoOverheadMb={videoAllowance?.overheadMb ?? 0}
+                  videoPlatformCount={videoAllowance?.platformCount ?? 0}
+                  baseRewardPerContributorQlt={toQlt(reward.naira)}
                   contributorRewardsQlt={pricing.contributorRewardsQlt}
                   qeixovaCommissionQlt={toQlt(pricing.commission)}
                   verificationFeeQlt={toQlt(pricing.verification)}
@@ -2378,6 +2442,13 @@ function CampaignPreview({
   contributorCount,
   duration,
   totalCostQlt,
+  videoAllowanceQlt,
+  videoAllowanceNaira,
+  videoEstimatedTransferMb,
+  videoSubtotalTransferMb,
+  videoOverheadMb,
+  videoPlatformCount,
+  baseRewardPerContributorQlt,
   contributorRewardsQlt,
   qeixovaCommissionQlt,
   verificationFeeQlt,
@@ -2410,6 +2481,13 @@ function CampaignPreview({
   contributorCount: number;
   duration: string;
   totalCostQlt: number;
+  videoAllowanceQlt: number;
+  videoAllowanceNaira: number;
+  videoEstimatedTransferMb: number;
+  videoSubtotalTransferMb: number;
+  videoOverheadMb: number;
+  videoPlatformCount: number;
+  baseRewardPerContributorQlt: number;
   contributorRewardsQlt: number;
   qeixovaCommissionQlt: number;
   verificationFeeQlt: number;
@@ -2561,7 +2639,11 @@ function CampaignPreview({
           )}
           {showBudgetBreakdown && (
             <div id="preview-budget-breakdown" className="previewBudgetBreakdown" aria-label="Campaign budget breakdown">
-              <div><span>Growth Partner reward</span><strong>{contributorRewardsQlt.toLocaleString()} QLT</strong></div>
+              <div><span>Growth Partner rewards total</span><strong>{contributorRewardsQlt.toLocaleString()} QLT</strong></div>
+              {videoAllowanceQlt > 0 && <>
+                <div><span>Base reward per Growth Partner</span><strong>{baseRewardPerContributorQlt.toLocaleString()} QLT</strong></div>
+                <div><span>Video data: one download + {videoPlatformCount} upload{videoPlatformCount === 1 ? "" : "s"} + 15% overhead ({videoSubtotalTransferMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} + {videoOverheadMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} = {videoEstimatedTransferMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} MB)</span><strong>₦{videoAllowanceNaira.toLocaleString()} · {videoAllowanceQlt.toLocaleString()} QLT</strong></div>
+              </>}
               <div><span>Qeixova commission</span><strong>{qeixovaCommissionQlt.toLocaleString()} QLT</strong></div>
               <div><span>Verification fee</span><strong>{verificationFeeQlt.toLocaleString()} QLT</strong></div>
             </div>

@@ -9,7 +9,7 @@ interface Withdrawal {
   label: string;
   created_at: string;
   status: string;
-  reconciliation?: { provider_reference?: string; reconciliation_status?: string; finance_note?: string } | null;
+  reconciliation?: { provider_reference?: string; reconciliation_status?: string; finance_note?: string; flutterwave_status?: string; flutterwave_transfer_id?: number | null } | null;
 }
 
 type StatusFilter = "all" | "pending" | "processing" | "completed" | "failed";
@@ -52,27 +52,29 @@ export default function WithdrawalsPage() {
 
   useEffect(() => { void Promise.resolve().then(fetchWithdrawals); }, [fetchWithdrawals]);
 
-  async function handleAction(id: number, action: "approve" | "processing" | "reject" | "retry") {
+  async function handleAction(id: number, action: "approve" | "processing" | "reject" | "retry" | "flutterwave" | "sync_flutterwave") {
     setActionLoading(id);
     setNotice(null);
     try {
-      let providerReference="",financeNote=""; let recipientVerified=false;
+      let providerReference="",financeNote=""; let recipientVerified=false; let paymentConfirmed=false;
       if(action==="approve"){
-        providerReference=window.prompt("Enter the verified payment-provider reference")?.trim()??"";
+        providerReference=window.prompt("Enter the completed payment-provider transaction reference")?.trim()??"";
         if(!providerReference){setActionLoading(null);return}
-        recipientVerified=window.confirm("Confirm that the recipient name and bank account were verified before payment.");
+        recipientVerified=window.confirm("Confirm the recipient name and bank account match the approved request.");
         if(!recipientVerified){setActionLoading(null);return}
+        paymentConfirmed=window.confirm("Confirm you checked the payment provider and this exact payout is successful, not pending or failed.");
+        if(!paymentConfirmed){setActionLoading(null);return}
         financeNote=window.prompt("Finance note (optional)")?.trim()??"";
       } else if(action==="reject") financeNote=window.prompt("Reason for rejecting this withdrawal")?.trim()??"";
       else if(action==="retry") financeNote=window.prompt("Reason for retrying this payout")?.trim()??"";
       const res = await fetch("/api/admin/withdrawals", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, action, providerReference, financeNote, recipientVerified }),
+        body: JSON.stringify({ id, action, providerReference, financeNote, recipientVerified, paymentConfirmed }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Withdrawal action failed");
-      const label = action === "approve" ? "marked paid" : action === "processing" ? "moved to processing" : action === "retry" ? "queued for retry" : "rejected";
+      const label = action === "approve" ? "marked paid" : action === "processing" ? "moved to processing" : action === "retry" ? "queued for retry" : action === "flutterwave" || action === "sync_flutterwave" ? "Flutterwave status updated" : "rejected";
       setNotice({ type: "success", message: data.message ?? `Withdrawal ${label} successfully.` });
       fetchWithdrawals();
     } catch (error) {
@@ -167,6 +169,10 @@ export default function WithdrawalsPage() {
                     )}
                     {w.status === "processing" && (
                       <div style={{ display: "flex", gap: 6 }}>
+                        <button onClick={() => handleAction(w.id, w.reconciliation?.provider_reference?.startsWith("QX-WD-") ? "sync_flutterwave" : "flutterwave")} disabled={actionLoading === w.id}
+                          style={{ padding: "5px 12px", borderRadius: 6, border: "none", background: "#6c4de6", color: "white", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>
+                          {w.reconciliation?.provider_reference?.startsWith("QX-WD-") ? "Check Flutterwave" : "Pay with Flutterwave"}
+                        </button>
                         <button onClick={() => handleAction(w.id, "approve")} disabled={actionLoading === w.id}
                           style={{ padding: "5px 12px", borderRadius: 6, border: "none", background: "#1AEF22", color: "var(--qeixova-color-00-00-00)", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>
                           Mark Paid
@@ -178,7 +184,7 @@ export default function WithdrawalsPage() {
                       </div>
                     )}
                     {(w.status === "completed" || w.status === "failed") && (
-                      w.status === "failed" ? <button onClick={()=>handleAction(w.id,"retry")} disabled={actionLoading===w.id} style={{padding:"5px 12px",borderRadius:6,border:"none",background:"#1565c0",color:"var(--qeixova-color-ff-ff-ff)",fontWeight:700,cursor:"pointer"}}>Retry payout</button> : <span style={{ color: "#667085", fontSize: 12 }}>{w.reconciliation?.provider_reference ? `Ref: ${w.reconciliation.provider_reference}` : "—"}</span>
+                      w.status === "failed" ? <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{w.reconciliation?.provider_reference?.startsWith("QX-WD-")&&<button onClick={()=>handleAction(w.id,"sync_flutterwave")} disabled={actionLoading===w.id} style={{padding:"5px 12px",borderRadius:6,border:"none",background:"#6c4de6",color:"white",fontWeight:700,cursor:"pointer"}}>Check Flutterwave</button>}<button onClick={()=>handleAction(w.id,"reject")} disabled={actionLoading===w.id} style={{padding:"5px 12px",borderRadius:6,border:"none",background:"#cc0000",color:"white",fontWeight:700,cursor:"pointer"}}>Restore QLT</button></div> : <span style={{ color: "#667085", fontSize: 12 }}>{w.reconciliation?.provider_reference ? `Ref: ${w.reconciliation.provider_reference}` : "—"}</span>
                     )}
                   </td>
                 </tr>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { checkAdminAuth } from "@/lib/adminAuth";
 import { sql } from "@/lib/db";
 import { ensureAdminPlatformTables, getAdminContext, logAdminAction } from "@/lib/adminPlatform";
+import { CAMPAIGN_VIDEO_DATA_CONFIG, ensureCampaignVideoConfig } from "@/lib/campaignDataAllowance";
 
 const DEFAULT_CONFIGS = [
   ["max_submissions_per_hour", "10", "Maximum proof submissions a growth partner can make per hour."],
@@ -10,6 +11,7 @@ const DEFAULT_CONFIGS = [
   ["trust_score_flag_threshold", "30", "Trust score below this value marks an account for admin review."],
   ["trust_score_min_missions", "3", "Minimum reviewed missions before trust enforcement becomes meaningful."],
   ["dual_approval_withdrawal_qlt", "1000000", "Withdrawal amount requiring approval from two different administrators."],
+  ...CAMPAIGN_VIDEO_DATA_CONFIG,
 ] as const;
 
 async function ensureSystemConfig() {
@@ -29,6 +31,7 @@ async function ensureSystemConfig() {
       ON CONFLICT (key) DO NOTHING
     `;
   }
+  await ensureCampaignVideoConfig();
 }
 
 export async function GET(req: NextRequest) {
@@ -45,7 +48,8 @@ export async function PATCH(req: NextRequest) {
   const { key, value, reason } = await req.json();
   if (!key || value === undefined) return NextResponse.json({ error: "key and value required" }, { status: 400 });
 
-  const ranges:Record<string,[number,number]>={max_submissions_per_hour:[1,100],min_withdrawal_qlt:[1,100000000],platform_fee_pct:[0,100],trust_score_flag_threshold:[0,100],trust_score_min_missions:[0,1000],dual_approval_withdrawal_qlt:[1,1000000000]};
+  await ensureCampaignVideoConfig();
+  const ranges:Record<string,[number,number]>={max_submissions_per_hour:[1,100],min_withdrawal_qlt:[1,100000000],platform_fee_pct:[0,100],trust_score_flag_threshold:[0,100],trust_score_min_missions:[0,1000],dual_approval_withdrawal_qlt:[1,1000000000],campaign_video_rate_naira_per_mb:[0,1000000],campaign_video_stream_multiplier:[0,10],campaign_video_download_multiplier:[0,10],campaign_video_share_link_multiplier:[0,10]};
   const numeric=Number(value),range=ranges[String(key)];
   if(!range||!Number.isFinite(numeric)||numeric<range[0]||numeric>range[1]) return NextResponse.json({error:`Value must be between ${range?.[0]??0} and ${range?.[1]??0}`},{status:400});
   if(!String(reason??"").trim()) return NextResponse.json({error:"A change reason is required"},{status:400});

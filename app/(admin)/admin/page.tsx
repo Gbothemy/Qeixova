@@ -18,39 +18,44 @@ const emptyStats = {
 };
 
 async function getStats() {
-  const [users, newUsersToday, completionsTotal, completionsToday, pendingCompletions,
-    approvedCompletions, rejectedCompletions, qltAwarded, qltToday, withdrawalsPending,
-    withdrawalsProcessing, withdrawalsTotal, activeTasks, pendingCampaigns, liveCampaigns,
-    recentUsers] = await Promise.all([
-    sql`SELECT COUNT(*)::int AS count FROM users`,
-    sql`SELECT COUNT(*)::int AS count FROM users WHERE DATE(created_at) = CURRENT_DATE`,
-    sql`SELECT COUNT(*)::int AS count FROM completions`,
-    sql`SELECT COUNT(*)::int AS count FROM completions WHERE DATE(completed_at) = CURRENT_DATE`,
-    sql`SELECT COUNT(*)::int AS count FROM completions WHERE status = 'pending'`,
-    sql`SELECT COUNT(*)::int AS count FROM completions WHERE status = 'approved'`,
-    sql`SELECT COUNT(*)::int AS count FROM completions WHERE status = 'rejected'`,
-    sql`SELECT COALESCE(SUM(amount),0)::bigint AS total FROM transactions WHERE type='credit' AND label LIKE 'Task%'`,
-    sql`SELECT COALESCE(SUM(t.reward),0)::bigint AS total FROM completions c JOIN tasks t ON t.id = c.task_id WHERE c.status = 'approved' AND DATE(c.completed_at) = CURRENT_DATE`,
-    sql`SELECT COUNT(*)::int AS count, COALESCE(SUM(amount),0)::bigint AS total FROM transactions WHERE type='debit' AND status='pending'`,
-    sql`SELECT COUNT(*)::int AS count FROM transactions WHERE type='debit' AND status='processing'`,
-    sql`SELECT COALESCE(SUM(amount),0)::bigint AS total FROM transactions WHERE type='debit' AND status='completed'`,
-    sql`SELECT COUNT(*)::int AS count FROM tasks WHERE is_active=true`,
-    sql`SELECT COUNT(*)::int AS count FROM tasks WHERE business_id IS NOT NULL AND COALESCE(campaign_status, task_status, '') = 'pending_review'`,
-    sql`SELECT COUNT(*)::int AS count FROM tasks WHERE business_id IS NOT NULL AND COALESCE(campaign_status, task_status, '') IN ('live','approved')`,
-    sql`SELECT full_name, email, created_at FROM users ORDER BY created_at DESC LIMIT 5`,
-  ]);
+  // Keep the dashboard's read-only snapshot to one Neon HTTP request. Fanning
+  // out sixteen independent requests made transient network failures much more
+  // likely to blank every statistic at once.
+  const [row] = await sql`
+    SELECT
+      (SELECT COUNT(*)::int FROM users) AS total_users,
+      (SELECT COUNT(*)::int FROM users WHERE DATE(created_at) = CURRENT_DATE) AS new_users_today,
+      (SELECT COUNT(*)::int FROM completions) AS completions_total,
+      (SELECT COUNT(*)::int FROM completions WHERE DATE(completed_at) = CURRENT_DATE) AS completions_today,
+      (SELECT COUNT(*)::int FROM completions WHERE status = 'pending') AS pending_completions,
+      (SELECT COUNT(*)::int FROM completions WHERE status = 'approved') AS approved_completions,
+      (SELECT COUNT(*)::int FROM completions WHERE status = 'rejected') AS rejected_completions,
+      (SELECT COALESCE(SUM(amount), 0)::bigint FROM transactions WHERE type = 'credit' AND label LIKE 'Task%') AS qlt_awarded,
+      (SELECT COALESCE(SUM(t.reward), 0)::bigint FROM completions c JOIN tasks t ON t.id = c.task_id WHERE c.status = 'approved' AND DATE(c.completed_at) = CURRENT_DATE) AS qlt_today,
+      (SELECT COUNT(*)::int FROM transactions WHERE type = 'debit' AND status = 'pending') AS withdrawals_pending,
+      (SELECT COALESCE(SUM(amount), 0)::bigint FROM transactions WHERE type = 'debit' AND status = 'pending') AS withdrawals_pending_amount,
+      (SELECT COUNT(*)::int FROM transactions WHERE type = 'debit' AND status = 'processing') AS withdrawals_processing,
+      (SELECT COALESCE(SUM(amount), 0)::bigint FROM transactions WHERE type = 'debit' AND status = 'completed') AS withdrawals_total,
+      (SELECT COUNT(*)::int FROM tasks WHERE is_active = true) AS active_tasks,
+      (SELECT COUNT(*)::int FROM tasks WHERE business_id IS NOT NULL AND COALESCE(campaign_status, task_status, '') = 'pending_review') AS pending_campaigns,
+      (SELECT COUNT(*)::int FROM tasks WHERE business_id IS NOT NULL AND COALESCE(campaign_status, task_status, '') IN ('live', 'approved')) AS live_campaigns,
+      COALESCE((
+        SELECT json_agg(recent_user)
+        FROM (SELECT full_name, email, created_at FROM users ORDER BY created_at DESC LIMIT 5) AS recent_user
+      ), '[]'::json) AS recent_users
+  `;
 
   return {
-    totalUsers: users[0].count, newUsersToday: newUsersToday[0].count,
-    completionsTotal: completionsTotal[0].count, completionsToday: completionsToday[0].count,
-    pendingCompletions: pendingCompletions[0].count, approvedCompletions: approvedCompletions[0].count,
-    rejectedCompletions: rejectedCompletions[0].count, qltAwarded: Number(qltAwarded[0].total),
-    qltToday: Number(qltToday[0].total), withdrawalsPending: withdrawalsPending[0].count,
-    withdrawalsPendingAmount: Number(withdrawalsPending[0].total),
-    withdrawalsProcessing: withdrawalsProcessing[0].count,
-    withdrawalsTotal: Number(withdrawalsTotal[0].total), activeTasks: activeTasks[0].count,
-    pendingCampaigns: pendingCampaigns[0].count, liveCampaigns: liveCampaigns[0].count,
-    recentUsers: recentUsers as RecentAdminUser[],
+    totalUsers: row.total_users, newUsersToday: row.new_users_today,
+    completionsTotal: row.completions_total, completionsToday: row.completions_today,
+    pendingCompletions: row.pending_completions, approvedCompletions: row.approved_completions,
+    rejectedCompletions: row.rejected_completions, qltAwarded: Number(row.qlt_awarded),
+    qltToday: Number(row.qlt_today), withdrawalsPending: row.withdrawals_pending,
+    withdrawalsPendingAmount: Number(row.withdrawals_pending_amount),
+    withdrawalsProcessing: row.withdrawals_processing,
+    withdrawalsTotal: Number(row.withdrawals_total), activeTasks: row.active_tasks,
+    pendingCampaigns: row.pending_campaigns, liveCampaigns: row.live_campaigns,
+    recentUsers: row.recent_users as RecentAdminUser[],
   };
 }
 

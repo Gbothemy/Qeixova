@@ -2,6 +2,7 @@ import { sql } from "@/lib/db";
 import { ensureBusinessWalletTables } from "@/lib/businessWallet";
 import { createBusinessNotification } from "@/lib/businessNotifications";
 import { qltToFlutterwaveNaira, verifyFlutterwavePayment } from "@/lib/flutterwave";
+import { postJournal } from "@/lib/accountingLedger";
 
 type CompletionResult = {
   ok: boolean;
@@ -11,11 +12,32 @@ type CompletionResult = {
   amount?: number;
 };
 
+function nairaToMinorUnits(value: unknown) {
+  const raw = String(value ?? "");
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(raw);
+  if (!match) throw new Error("Verified Flutterwave amount is not a valid NGN decimal amount.");
+  return (BigInt(match[1]) * BigInt(100) + BigInt((match[2] ?? "").padEnd(2, "0"))).toString();
+}
+
+async function recordFundingJournal(input: { id: number; businessId: number; reference: string; amountNaira: unknown; occurredAt?: unknown }) {
+  const parsedDate = input.occurredAt ? new Date(String(input.occurredAt)) : new Date();
+  await postJournal({
+    sourceType: "flutterwave_business_funding",
+    sourceId: String(input.id),
+    description: `Verified campaign wallet funding ${input.reference}`,
+    occurredAt: Number.isFinite(parsedDate.getTime()) ? parsedDate : new Date(),
+    lines: [
+      { accountCode: "1010", debitMinor: nairaToMinorUnits(input.amountNaira), description: "Flutterwave funds received; settlement not yet reconciled" },
+      { accountCode: "2010", creditMinor: nairaToMinorUnits(input.amountNaira), description: `Business ${input.businessId} wallet funding liability` },
+    ],
+  });
+}
+
 export async function completeFlutterwaveWalletFunding(reference: string): Promise<CompletionResult> {
   await ensureBusinessWalletTables();
 
   const transactions = await sql`
-    SELECT id, business_id, amount, status, metadata
+    SELECT id, business_id, amount, status, metadata, created_at
     FROM business_transactions
     WHERE reference = ${reference}
       AND provider = 'flutterwave'
@@ -29,6 +51,10 @@ export async function completeFlutterwaveWalletFunding(reference: string): Promi
   }
 
   if (transaction.status === "completed") {
+    const metadata = transaction.metadata as Record<string, unknown> | null;
+    if (metadata?.flutterwaveAmount !== undefined) {
+      await recordFundingJournal({ id: Number(transaction.id), businessId: Number(transaction.business_id), reference, amountNaira: metadata.flutterwaveAmount, occurredAt: metadata.paidAt ?? transaction.created_at });
+    }
     return {
       ok: true,
       status: "completed",
@@ -121,6 +147,7 @@ export async function completeFlutterwaveWalletFunding(reference: string): Promi
 
   const businessId = Number(updated[0].business_id);
   await sql`UPDATE businesses SET balance = balance + ${amountQlt} WHERE id = ${businessId}`;
+  await recordFundingJournal({ id: Number(transaction.id), businessId, reference, amountNaira: paidAmount, occurredAt: data?.created_at });
 
   await createBusinessNotification({
     businessId,

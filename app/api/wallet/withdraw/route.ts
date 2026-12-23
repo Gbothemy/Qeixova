@@ -5,6 +5,7 @@ import { sql } from "@/lib/db";
 import { sendWithdrawalRequestedEmail } from "@/lib/email";
 import { canWithdraw } from "@/lib/missionEngine";
 import { createContributorNotification } from "@/lib/contributorNotifications";
+import { QLT_PER_NAIRA } from "@/lib/currency";
 
 export async function POST(req: NextRequest) {
   if(!await platformFeatureEnabled("withdrawals")) return NextResponse.json({error:"Withdrawals are temporarily unavailable"},{status:503});
@@ -16,6 +17,9 @@ export async function POST(req: NextRequest) {
 
   if (!Number.isFinite(amt) || amt < 100000) {
     return NextResponse.json({ error: "Minimum withdrawal is 100,000 QLT (N10,000)" }, { status: 400 });
+  }
+  if (!Number.isSafeInteger(amt) || amt % QLT_PER_NAIRA !== 0) {
+    return NextResponse.json({ error: `Withdrawal amounts must be in multiples of ${QLT_PER_NAIRA} QLT so they convert exactly to whole NGN for bank payout.` }, { status: 400 });
   }
   if (!bank && !bankAccountId) {
     return NextResponse.json({ error: "Bank account required" }, { status: 400 });
