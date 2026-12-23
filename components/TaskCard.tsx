@@ -5,6 +5,7 @@ import type { CSSProperties } from "react";
 export type CampaignMetadata = {
   missionCategoryId?: string;
   contentType?: string;
+  campaignText?: string;
   assetName?: string;
   assetDataUrl?: string;
   assetMimeType?: string;

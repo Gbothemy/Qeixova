@@ -142,7 +142,20 @@ export async function inspectVideoUrl(input: string): Promise<VideoMetadata> {
   try {
     let response = await requestFollowingRedirects(url, "HEAD");
     let method: VideoMetadata["detectionMethod"] = "metadata";
-    if (response.statusCode === 405 || response.statusCode === 501 || response.statusCode === 0) {
+    // Some file hosts reject HEAD requests while allowing a byte-range GET.
+    // Retry those responses before classifying the link as inaccessible.
+    if ([0, 403, 405, 501].includes(response.statusCode)) {
+      response = await requestFollowingRedirects(url, "GET");
+      method = "range";
+    }
+    // Google Drive may answer HEAD with an HTML interstitial even for a
+    // publicly shared file. A range GET can reach the underlying file and
+    // expose its Content-Range metadata without downloading the full video.
+    if (
+      provider === "google_drive" &&
+      method === "metadata" &&
+      ["text/html", "application/xhtml+xml"].includes(String(response.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase())
+    ) {
       response = await requestFollowingRedirects(url, "GET");
       method = "range";
     }

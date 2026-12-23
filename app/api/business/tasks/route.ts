@@ -77,6 +77,15 @@ export async function POST(req: NextRequest) {
   } = await req.json();
   const submittedMetadata = campaign_metadata && typeof campaign_metadata === "object" ? campaign_metadata as Record<string, unknown> : {};
   const contentType = typeof submittedMetadata.contentType === "string" ? submittedMetadata.contentType : "";
+  const isTextPostCampaign = contentType.trim().toLowerCase() === "text post";
+  const campaignText = typeof submittedMetadata.campaignText === "string" ? submittedMetadata.campaignText.trim() : "";
+  if (isTextPostCampaign && (!campaignText || campaignText.length > 1200)) {
+    return NextResponse.json({ error: "Enter the exact text Growth Partners should post (up to 1,200 characters)." }, { status: 400 });
+  }
+  const resolvedInstructions = [
+    typeof instructions === "string" ? instructions.trim() : "",
+    isTextPostCampaign ? `Exact text to post: ${campaignText}` : "",
+  ].filter(Boolean).join("\n\n");
   const isVideoCampaign = /video|reel|short/i.test(contentType) && Boolean(String(task_link || submittedMetadata.contentLink || "").trim());
   let dataAllowance: ReturnType<typeof estimateVideoDataAllowance> | null = null;
   if (isVideoCampaign) {
@@ -206,7 +215,7 @@ export async function POST(req: NextRequest) {
     ) VALUES (
       ${title.trim()}, ${category}, ${rewardAmount},
       ${duration || "5 min"}, ${"📋"}, ${"#111111"},
-      ${instructions || ""}, ${cleanSteps}, ${proof_type || "screenshot"},
+      ${resolvedInstructions}, ${cleanSteps}, ${proof_type || "screenshot"},
       ${proof_label || "Upload screenshot as proof"},
       ${screenshotLimit}, ${task_link || ""},
       ${resolvedBudget}, ${targetCount},

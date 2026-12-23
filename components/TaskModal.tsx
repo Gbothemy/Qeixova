@@ -259,6 +259,7 @@ export default function TaskModal({ task, onClose, onComplete, startAtProof = fa
   const location = metadata.targetLocation?.summary || list(task.target_states, "Nationwide");
   const rawCampaignLink = metadata.contentLink || task.task_link;
   const campaignLink = /^https?:\/\//i.test(rawCampaignLink || "") ? rawCampaignLink : "";
+  const campaignText = typeof metadata.campaignText === "string" ? metadata.campaignText.trim() : "";
   const contentCaption = typeof metadata.contentCaption === "string" ? metadata.contentCaption.trim() : "";
   const assetDataUrl = typeof metadata.assetDataUrl === "string" ? metadata.assetDataUrl : "";
   const assetMimeType = typeof metadata.assetMimeType === "string" ? metadata.assetMimeType : "";
@@ -483,12 +484,21 @@ export default function TaskModal({ task, onClose, onComplete, startAtProof = fa
               </ol>
             </section>
 
-            {(campaignLink || metadata.assetName || contentCaption || metadata.captionOptions?.length) && (
+            {(campaignLink || metadata.assetName || campaignText || contentCaption || metadata.captionOptions?.length) && (
               <section className="missionSection missionCampaignSection" data-tour={isAwarenessMission ? "welcome-mission-content" : undefined}>
                 <div className="sectionHead">
                   <span>Campaign content</span>
-                  <strong>{metadata.assetName ? "Uploaded campaign asset" : "Campaign link"}</strong>
+                  <strong>{campaignText ? "Text post" : metadata.assetName ? "Uploaded campaign asset" : "Campaign link"}</strong>
                 </div>
+                {campaignText ? (
+                  <div className="campaignCaptionBlock">
+                    <span>Exact text to post</span>
+                    <p>{campaignText}</p>
+                    <button className="campaignCaptionCopy" type="button" onClick={() => void copyCaption("campaign-text", campaignText)}>
+                      {copiedCaption === "campaign-text" ? "Copied" : "Copy text to post"}
+                    </button>
+                  </div>
+                ) : null}
                 {campaignLink && (
                   <div className="campaignLinkBlock">
                     <span>Submitted link</span>

@@ -39,7 +39,7 @@ const activityLabels: Record<VideoCampaignActivity, string> = {
 };
 
 function messageFor(status: Metadata["status"]) {
-  if (status === "inaccessible") return "This video link is private, expired, or inaccessible. Update its sharing settings or use another link.";
+  if (status === "inaccessible") return "We couldn’t access this link to check its video size. The provider may block automated checks, require sign-in, or the link may be unavailable. Try a direct downloadable video link or check its sharing settings.";
   if (status === "invalid_content") return "The link does not appear to point to a supported video file.";
   if (status === "unsupported") return "We couldn’t inspect this link automatically. You can provide an approximate video size.";
   if (status === "size_unavailable") return "The video is accessible, but its size was not exposed. You can provide an approximate size.";

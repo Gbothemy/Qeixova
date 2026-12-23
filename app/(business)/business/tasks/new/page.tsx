@@ -115,7 +115,7 @@ const missionCategories: MissionCategory[] = [
     goals: ["Brand awareness", "Event awareness", "Product promotion", "Creator content promotion", "Local visibility"],
     contentLabel: "Content or campaign link",
     contentPlaceholder: "Paste a flyer, post, video, or landing page link",
-    contentTypes: ["Flyer", "Social post", "Announcement", "Promo video", "Offer"],
+    contentTypes: ["Flyer", "Text post", "Social post", "Announcement", "Promo video", "Offer"],
     defaultActions: ["Post the campaign content", "Keep visible for 12 hours", "Submit screenshot proof"],
     defaultAudience: ["Local Promoters", "Students", "Community Influencers", "General Growth Partners"],
   },
@@ -301,6 +301,7 @@ type CampaignBuilderDraft = {
   title: string;
   objective: string;
   contentType: string;
+  campaignText?: string;
   contentCaption: string;
   useGeneralCaptionForPlatforms?: boolean;
   platformCaptions?: Record<string, string>;
@@ -679,6 +680,7 @@ function buildRequiredMissionSteps(input: {
   platforms: string[];
   actions: string[];
   useGeneralCaption: boolean;
+  isTextPost: boolean;
   appInstructions: string[];
 }) {
   const platformList = input.platforms.length > 0 ? input.platforms.join(", ") : "the selected platform";
@@ -686,7 +688,9 @@ function buildRequiredMissionSteps(input: {
   const visibilityStep = visibilityDuration
     ? `Leave each post publicly visible for ${visibilityDuration}. Do not delete or hide it during this time.`
     : "Leave each post publicly visible until your submission has been reviewed. Do not delete or hide it before then.";
-  const captionCopyStep = input.useGeneralCaption
+  const captionCopyStep = input.isTextPost
+    ? "Open Campaign content and copy the exact text provided by the business. Do not change the wording."
+    : input.useGeneralCaption
     ? "Open the Campaign content section and copy the general caption. Use this same caption on every selected platform."
     : "Open the Campaign content section and copy the caption written for each platform. Use the WhatsApp caption for WhatsApp, the Instagram caption for Instagram, and so on.";
   const captureScreenshotStep = visibilityDuration
@@ -721,10 +725,14 @@ function buildRequiredMissionSteps(input: {
   const isMusicLinkMission = input.categoryId === "music" && input.bundleId === "streaming-awareness";
   const isCommunityPost = input.bundleId === "community-distribution";
   const isVideoMission = input.bundleId === "short-video";
-  const prepareContentStep = isMusicLinkMission
+  const prepareContentStep = input.isTextPost
+    ? "Open Campaign content in this mission and copy the exact text the business provided."
+    : isMusicLinkMission
     ? "Open the song, artist, or release link above. If a campaign image or video is attached, download it to your device too."
     : "Download the campaign image or video above and save it to your device. If it opens from a link, open the link first, then save the media you will post.";
-  const publishStep = isMusicLinkMission
+  const publishStep = input.isTextPost
+    ? `Open the selected status or story platform${input.platforms.length === 1 ? "" : "s"}: ${platformList}. Create a text status or story, paste the exact campaign text, and publish it.`
+    : isMusicLinkMission
     ? `Open each selected platform: ${platformList}. Create a new post or status, add the music link or downloaded campaign media, paste the caption for that platform, and publish it.`
     : isCommunityPost
       ? `Open a relevant group or community on each selected platform: ${platformList}. Create a post, attach the downloaded campaign media, paste the caption for that platform, and publish it while following the group's rules.`
@@ -846,7 +854,7 @@ function buildPricing(rewardNaira: number, contributors: number) {
 }
 
 type ContentRequirement = {
-  mode: "link" | "upload" | "either";
+  mode: "link" | "upload" | "either" | "text";
   title: string;
   detail: string;
   linkLabel: string;
@@ -856,6 +864,17 @@ type ContentRequirement = {
 
 function getContentRequirement(categoryId: string, contentType: string): ContentRequirement {
   const value = `${categoryId} ${contentType}`.toLowerCase();
+
+  if (categoryId === "content" && contentType === "Text post") {
+    return {
+      mode: "text",
+      title: "Exact text to post required",
+      detail: "Write the exact message growth partners should post to the selected status or story platforms.",
+      linkLabel: "Optional supporting link",
+      linkHint: "Add a link only when the text needs extra context.",
+      uploadHint: "No file upload needed",
+    };
+  }
 
   if (categoryId === "apps") {
     return {
@@ -964,6 +983,7 @@ export default function NewCampaignPage() {
   const [title, setTitle] = useState("");
   const [objective, setObjective] = useState("");
   const [contentType, setContentType] = useState(missionCategories[0].contentTypes[0]);
+  const [campaignText, setCampaignText] = useState("");
   const [contentCaption, setContentCaption] = useState("");
   const [useGeneralCaptionForPlatforms, setUseGeneralCaptionForPlatforms] = useState(false);
   const [platformCaptions, setPlatformCaptions] = useState<Record<string, string>>({});
@@ -1035,6 +1055,7 @@ export default function NewCampaignPage() {
     return getRewardRecommendation(category.id, goal, bundle?.id ?? "", contentType);
   }, [bundle, category.id, contentType, goal, selectedPricingLabel, selectedPricingOptions]);
   const isVideoCampaign = /video|reel|short/i.test(contentType);
+  const isTextPost = category.id === "content" && contentType === "Text post";
   const videoAllowanceNaira = videoAllowance?.allowanceNairaPerContributor ?? 0;
   const pricing = useMemo(() => buildPricing(reward.naira + videoAllowanceNaira, contributorCount), [contributorCount, reward.naira, videoAllowanceNaira]);
   const selectedPlatforms = selectedPricingOptions.length > 0 ? selectedPricingOptions.map((option) => option.platform) : (bundle?.platforms ?? []);
@@ -1042,19 +1063,19 @@ export default function NewCampaignPage() {
   const heroCopy = stepHeroCopy[stepIndex] ?? stepHeroCopy[0];
   const contentRequirement = getContentRequirement(category.id, contentType);
   const proofConfig = getProofConfig(category.id);
-  const acceptsUpload = contentRequirement.mode !== "link";
-  const acceptsLink = contentRequirement.mode !== "upload";
+  const acceptsUpload = contentRequirement.mode === "upload" || contentRequirement.mode === "either";
+  const acceptsLink = contentRequirement.mode === "link" || contentRequirement.mode === "either" || contentRequirement.mode === "text";
   const hasUploadedAsset = assetName.trim().length > 0;
   const hasContentLink = contentLink.trim().length >= 3;
   const handleVideoEstimateChange = useCallback((estimate: VideoCampaignEstimate | null) => setVideoEstimate(estimate), []);
-  const hasCampaignAsset = hasContentLink || hasUploadedAsset;
+  const hasCampaignAsset = isTextPost ? campaignText.trim().length > 0 : hasContentLink || hasUploadedAsset;
   const hasPricingSelection = Boolean(bundle && selectedPricingOptions.length > 0);
   const hasLocationTarget = locationMode === "nationwide" || activeTargetLocations.length > 0;
   const appInstructionSteps = appContributorInstructions
     .split(/\r?\n/)
     .map((item) => item.trim())
     .filter(Boolean);
-  const requiresCampaignCaption = category.id === "content" || category.id === "music";
+  const requiresCampaignCaption = !isTextPost && (category.id === "content" || category.id === "music");
   const hasCaptionForEveryPlatform = selectedPricingOptions.length > 0
     && selectedPricingOptions.every((option) => Boolean(platformCaptions[option.platform]?.trim()));
   const hasRequiredCampaignCaptions = !requiresCampaignCaption
@@ -1069,6 +1090,7 @@ export default function NewCampaignPage() {
     platforms: selectedPlatforms,
     actions,
     useGeneralCaption: useGeneralCaptionForPlatforms,
+    isTextPost,
     appInstructions: appInstructionSteps,
   });
   const previewContributorSteps = requiredMissionSteps.length > 1
@@ -1077,7 +1099,7 @@ export default function NewCampaignPage() {
   const missingLaunchFields = [
     title.trim().length >= 4 ? "" : "campaign title",
     objective.trim().length >= 10 ? "" : "campaign objective",
-    hasCampaignAsset ? "" : "campaign link or attached asset",
+    hasCampaignAsset ? "" : isTextPost ? "exact text to post" : "campaign link or attached asset",
     isVideoCampaign && hasContentLink && !videoEstimate ? "checked video size and data estimate" : "",
     hasPricingSelection ? "" : "selected platform",
     hasRequiredCampaignCaptions ? "" : useGeneralCaptionForPlatforms ? "general caption for selected platforms" : "caption for every selected platform",
@@ -1099,6 +1121,7 @@ export default function NewCampaignPage() {
     || categoryId !== missionCategories[0].id
     || title.trim().length > 0
     || objective.trim().length > 0
+    || campaignText.trim().length > 0
     || contentCaption.trim().length > 0
     || useGeneralCaptionForPlatforms
     || Object.values(platformCaptions).some((caption) => caption.trim().length > 0)
@@ -1122,6 +1145,7 @@ export default function NewCampaignPage() {
     title,
     objective,
     contentType,
+    campaignText,
     contentCaption,
     useGeneralCaptionForPlatforms,
     platformCaptions,
@@ -1150,6 +1174,7 @@ export default function NewCampaignPage() {
     audience,
     bundleId,
     categoryId,
+    campaignText,
     contentCaption,
     useGeneralCaptionForPlatforms,
     platformCaptions,
@@ -1187,6 +1212,7 @@ export default function NewCampaignPage() {
     setTitle(draft.title || "");
     setObjective(draft.objective || "");
     setContentType(draft.contentType || missionCategories[0].contentTypes[0]);
+    setCampaignText(draft.campaignText || "");
     setContentCaption(draft.contentCaption || "");
     setUseGeneralCaptionForPlatforms(draft.useGeneralCaptionForPlatforms === true);
     setPlatformCaptions(draft.platformCaptions && typeof draft.platformCaptions === "object" ? draft.platformCaptions : {});
@@ -1429,6 +1455,11 @@ export default function NewCampaignPage() {
 
   const selectContentType = (nextContentType: string) => {
     setContentType(nextContentType);
+    if (nextContentType === "Text post") {
+      setContentCaption("");
+      setPlatformCaptions({});
+      setUseGeneralCaptionForPlatforms(false);
+    }
     setError("");
   };
 
@@ -1649,11 +1680,12 @@ export default function NewCampaignPage() {
       campaign_goal: goal,
       campaign_package: reach.name,
       scheduled_start_at: scheduledStartAt || null,
-      campaign_metadata: {
-        productBibleVersion: "participation-growth-v1",
-        missionCategoryId: category.id,
-        contentType,
-        contentCaption: contentCaption.trim(),
+        campaign_metadata: {
+          productBibleVersion: "participation-growth-v1",
+          missionCategoryId: category.id,
+          contentType,
+          campaignText: campaignText.trim(),
+          contentCaption: contentCaption.trim(),
         useGeneralCaptionForPlatforms,
         captionOptions: useGeneralCaptionForPlatforms ? [] : selectedPricingOptions
           .map((option) => ({ platform: option.platform, caption: (platformCaptions[option.platform] || "").trim() }))
@@ -1870,29 +1902,50 @@ export default function NewCampaignPage() {
                     <button key={item} type="button" className={contentType === item ? "pill active" : "pill"} onClick={() => selectContentType(item)}>{item}</button>
                   ))}
                 </div>
-                <div className={acceptsUpload ? "assetPanel" : "assetPanel linkOnlyPanel"}>
-                  <div>
-                    <p className="eyebrow">{contentRequirement.title}</p>
-                    <h3>{contentType}</h3>
-                    <span>{contentRequirement.detail}</span>
-                  </div>
-                  {acceptsUpload ? (
-                    <label className="uploadBox">
-                      <input
-                        type="file"
-                        accept="image/*,.pdf,.doc,.docx"
-                        onChange={(event) => handleAssetUpload(event.target.files?.[0])}
-                      />
-                      <strong>{assetName || "Choose campaign asset"}</strong>
-                      <small>{contentRequirement.uploadHint}</small>
-                    </label>
-                  ) : (
-                    <div className="linkBadge">
-                      <strong>Add link</strong>
-                      <small>{contentRequirement.uploadHint}</small>
+                {isTextPost ? (
+                  <div className="textPostEditor">
+                    <div>
+                      <p className="eyebrow">{contentRequirement.title}</p>
+                      <h3>Text post</h3>
+                      <span>{contentRequirement.detail}</span>
                     </div>
-                  )}
-                </div>
+                    <label className="fieldBlock">
+                      Exact text to post <small>Required · {campaignText.trim().length.toLocaleString()}/1,200 characters</small>
+                      <textarea
+                        value={campaignText}
+                        onChange={(event) => setCampaignText(event.target.value)}
+                        placeholder="Type the exact status or story text Growth Partners should publish."
+                        rows={6}
+                        maxLength={1200}
+                      />
+                      <span className="fieldHelp">This will be shown in the mission with a copy button so Growth Partners can paste it without changing the wording.</span>
+                    </label>
+                  </div>
+                ) : (
+                  <div className={acceptsUpload ? "assetPanel" : "assetPanel linkOnlyPanel"}>
+                    <div>
+                      <p className="eyebrow">{contentRequirement.title}</p>
+                      <h3>{contentType}</h3>
+                      <span>{contentRequirement.detail}</span>
+                    </div>
+                    {acceptsUpload ? (
+                      <label className="uploadBox">
+                        <input
+                          type="file"
+                          accept="image/*,.pdf,.doc,.docx"
+                          onChange={(event) => handleAssetUpload(event.target.files?.[0])}
+                        />
+                        <strong>{assetName || "Choose campaign asset"}</strong>
+                        <small>{contentRequirement.uploadHint}</small>
+                      </label>
+                    ) : (
+                      <div className="linkBadge">
+                        <strong>Add link</strong>
+                        <small>{contentRequirement.uploadHint}</small>
+                      </div>
+                    )}
+                  </div>
+                )}
                 {acceptsLink && (
                   <label className="fieldBlock">
                     {category.contentLabel} <small>{contentRequirement.linkLabel}</small>
@@ -1901,7 +1954,7 @@ export default function NewCampaignPage() {
                     {isVideoCampaign && contentLink.trim().length >= 3 && <VideoLinkInspector url={contentLink} contributorCount={contributorCount} platformCount={selectedPlatformCount} onEstimateChange={handleVideoEstimateChange} />}
                   </label>
                 )}
-                <label className="fieldBlock captionField">
+                {!isTextPost && <label className="fieldBlock captionField">
                   General caption <small>Optional unless used for all platforms</small>
                   <textarea
                     value={contentCaption}
@@ -1911,7 +1964,7 @@ export default function NewCampaignPage() {
                     maxLength={1200}
                   />
                   <span className="fieldHelp">Use one caption across platforms, or add a different caption for each selected platform in the next step. This is required if you choose the general caption option.</span>
-                </label>
+                </label>}
                 {!acceptsLink && contentLink && (
                   <div className="fieldNotice">
                     <div>
@@ -1969,7 +2022,7 @@ export default function NewCampaignPage() {
                     );
                   })}
                 </div>
-                {selectedPricingOptions.length > 0 && (
+                {selectedPricingOptions.length > 0 && !isTextPost && (
                   <div className="platformCaptionEditor">
                     <p className="inlineSectionTitle">Campaign captions</p>
                     <p className="fieldHelp">Growth partners will copy one of these captions into their post. Use one caption everywhere or write a separate caption for each selected platform.</p>
@@ -2323,6 +2376,7 @@ export default function NewCampaignPage() {
                   selectedInterests={selectedInterests}
                   locationSummary={locationSummary}
                   contentType={contentType}
+                  campaignText={campaignText}
                   contentCaption={contentCaption}
                   useGeneralCaptionForPlatforms={useGeneralCaptionForPlatforms}
                   contentLink={contentLink}
@@ -2433,6 +2487,7 @@ function CampaignPreview({
   selectedInterests,
   locationSummary,
   contentType,
+  campaignText,
   contentCaption,
   useGeneralCaptionForPlatforms,
   contentLink,
@@ -2472,6 +2527,7 @@ function CampaignPreview({
   selectedInterests: string[];
   locationSummary: string;
   contentType: string;
+  campaignText: string;
   contentCaption: string;
   useGeneralCaptionForPlatforms: boolean;
   contentLink: string;
@@ -2507,7 +2563,7 @@ function CampaignPreview({
   const balanceAfter = currentBalance - totalCostQlt;
   const fundingGap = Math.max(0, totalCostQlt - currentBalance);
   const hasEnoughBalance = balanceAfter >= 0;
-  const assetSource = contentLink || (assetName ? "Uploaded campaign asset" : contentType);
+  const assetSource = contentLink || (assetName ? "Uploaded campaign asset" : campaignText.trim() ? "Business supplied post text" : contentType);
   const isImageAsset = assetPreviewUrl && assetMimeType.startsWith("image/");
   const shownActions = actions;
 
@@ -2534,6 +2590,12 @@ function CampaignPreview({
             <strong>Goal</strong>
             <span>{goal}</span>
           </div>
+          {campaignText.trim() && (
+            <div className="previewCaptionBox">
+              <strong>Exact text Growth Partners will post</strong>
+              <span>{campaignText.trim()}</span>
+            </div>
+          )}
         </div>
         <div className="previewAssetCard">
           {isImageAsset ? (
@@ -4116,6 +4178,27 @@ const pageStyles = `
     border-radius: 10px;
     padding: 17px;
     box-shadow: 0 14px 34px rgba(0, 0, 0, .2);
+  }
+
+  .textPostEditor {
+    display: grid;
+    gap: 14px;
+    padding: 17px;
+    border: 1px solid var(--qeixova-color-da-d5-d7);
+    border-radius: 10px;
+    background: linear-gradient(180deg, var(--qeixova-color-ef-ec-ed), var(--qeixova-color-f6-f5-f5));
+    box-shadow: 0 14px 34px rgba(0, 0, 0, .12);
+  }
+
+  .textPostEditor h3 {
+    margin: 4px 0 8px;
+    font-size: 22px;
+  }
+
+  .textPostEditor > div:first-child > span {
+    display: block;
+    color: var(--qeixova-color-57-57-57);
+    line-height: 1.6;
   }
 
   .assetPanel h3 {
