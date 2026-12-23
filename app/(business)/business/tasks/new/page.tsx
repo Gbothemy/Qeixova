@@ -2007,10 +2007,7 @@ export default function NewCampaignPage() {
                                 </span>
                                 <em>{(() => {
                                   const pricedOption = getDurationAdjustedPricing(option, getVisibilityHours(actions));
-                                  const nairaPrice = pricedOption.rewardQlt / QLT_PER_NAIRA;
-                                  return DURATION_PRICED_OPTION_IDS.includes(option.id)
-                                    ? `₦${nairaPrice.toLocaleString()} · ${pricedOption.rewardQlt.toLocaleString()} QLT`
-                                    : `${option.rewardQlt.toLocaleString()} QLT`;
+                                  return `${pricedOption.rewardQlt.toLocaleString()} QLT`;
                                 })()}</em>
                               </label>
                             )) : (
@@ -2022,6 +2019,14 @@ export default function NewCampaignPage() {
                     );
                   })}
                 </div>
+                {isVideoCampaign && selectedPricingOptions.length > 0 && videoAllowance && (
+                  <div className="fieldNotice" role="status">
+                    <div>
+                      <strong>Reward per Growth Partner: {(toQlt(reward.naira) + videoAllowance.allowanceQltPerContributor).toLocaleString()} QLT</strong>
+                      <span>{toQlt(reward.naira).toLocaleString()} QLT platform reward + {videoAllowance.allowanceQltPerContributor.toLocaleString()} QLT video data allowance</span>
+                    </div>
+                  </div>
+                )}
                 {selectedPricingOptions.length > 0 && !isTextPost && (
                   <div className="platformCaptionEditor">
                     <p className="inlineSectionTitle">Campaign captions</p>
@@ -2704,7 +2709,8 @@ function CampaignPreview({
               <div><span>Growth Partner rewards total</span><strong>{contributorRewardsQlt.toLocaleString()} QLT</strong></div>
               {videoAllowanceQlt > 0 && <>
                 <div><span>Base reward per Growth Partner</span><strong>{baseRewardPerContributorQlt.toLocaleString()} QLT</strong></div>
-                <div><span>Video data: one download + {videoPlatformCount} upload{videoPlatformCount === 1 ? "" : "s"} + 15% overhead ({videoSubtotalTransferMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} + {videoOverheadMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} = {videoEstimatedTransferMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} MB)</span><strong>₦{videoAllowanceNaira.toLocaleString()} · {videoAllowanceQlt.toLocaleString()} QLT</strong></div>
+                <div><span>Video data: one download + {videoPlatformCount} upload{videoPlatformCount === 1 ? "" : "s"} + 15% overhead ({videoSubtotalTransferMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} + {videoOverheadMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} = {videoEstimatedTransferMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} MB)</span><strong>{videoAllowanceQlt.toLocaleString()} QLT</strong></div>
+                <div><span>Total reward per Growth Partner</span><strong>{(baseRewardPerContributorQlt + videoAllowanceQlt).toLocaleString()} QLT</strong></div>
               </>}
               <div><span>Qeixova commission</span><strong>{qeixovaCommissionQlt.toLocaleString()} QLT</strong></div>
               <div><span>Verification fee</span><strong>{verificationFeeQlt.toLocaleString()} QLT</strong></div>

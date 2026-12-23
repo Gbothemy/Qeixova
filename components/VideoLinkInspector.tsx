@@ -32,13 +32,6 @@ export type VideoCampaignEstimate = {
   allowance: ReturnType<typeof estimateVideoDataAllowance>;
 };
 
-const activityLabels: Record<VideoCampaignActivity, string> = {
-  stream: "Stream the video only",
-  download: "Download the video only",
-  download_upload: "Download once, then post to selected platforms",
-  share_link: "Share an existing link only",
-};
-
 function messageFor(metadata: Metadata) {
   const { status } = metadata;
   if (status === "inaccessible") return "We couldn’t access this link to check its video size. The provider may block automated checks, require sign-in, or the link may be unavailable. Try a direct downloadable video link or check its sharing settings.";
@@ -62,7 +55,7 @@ export default function VideoLinkInspector({
 }) {
   const [metadata, setMetadata] = useState<Metadata | null>(null);
   const [pricingConfig, setPricingConfig] = useState<CampaignDataConfig | null>(null);
-  const [activity, setActivity] = useState<VideoCampaignActivity>("download_upload");
+  const activity: VideoCampaignActivity = "download_upload";
   const [manualSizeBand, setManualSizeBand] = useState<VideoManualSizeBand | "">("");
   const [manualOver500Mb, setManualOver500Mb] = useState("");
   const [checking, setChecking] = useState(false);
@@ -144,17 +137,12 @@ export default function VideoLinkInspector({
         <small>Manual values are estimates. A range midpoint is used for pricing and is stored separately from detected file size.</small>
       </label>}
       {(metadata?.status === "success" || (manualFallbackAllowed && estimatedSourceBytes > 0)) && <>
-        <label className="videoActivitySelect">Required video action
-          <select value={activity} onChange={(event) => setActivity(event.target.value as VideoCampaignActivity)}>
-            {Object.entries(activityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
         {allowance && <div className="videoEstimateSummary">
           <span><strong>{(estimatedSourceBytes / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB</strong> source {metadata.status === "success" ? "size detected" : "estimated manually"}</span>
           {activity === "download_upload" && <span><strong>{allowance.subtotalTransferMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} MB</strong> subtotal · one download + {allowance.platformCount} platform upload{allowance.platformCount === 1 ? "" : "s"}</span>}
           <span><strong>{allowance.overheadMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} MB</strong> {allowance.overheadPct}% overhead · <strong>{allowance.estimatedTransferMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} MB</strong> total per Growth Partner</span>
           {allowance.rateConfigured
-            ? <span><strong>₦{allowance.allowanceNairaPerContributor.toLocaleString()} · {allowance.allowanceQltPerContributor.toLocaleString()} QLT</strong> estimated allowance per Growth Partner</span>
+            ? <span><strong>{allowance.allowanceQltPerContributor.toLocaleString()} QLT</strong> estimated allowance per Growth Partner</span>
             : <small>Data allowance pricing is currently disabled. An administrator must set the rate in Economy Config before an allowance is added.</small>}
         </div>}
       </>}
