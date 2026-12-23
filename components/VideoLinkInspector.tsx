@@ -85,7 +85,7 @@ export default function VideoLinkInspector({
   }, [activity, contributorCount, estimatedSourceBytes, platformCount, pricingConfig]);
 
   useEffect(() => {
-    if (!metadata || !allowance || estimatedSourceBytes <= 0 || metadata.status === "inaccessible" || metadata.status === "invalid_content") {
+    if (!metadata || !allowance || estimatedSourceBytes <= 0 || metadata.status === "invalid_content") {
       onEstimateChange(null);
       return;
     }
@@ -114,7 +114,7 @@ export default function VideoLinkInspector({
     }
   }
 
-  const manualFallbackAllowed = metadata?.status === "unsupported" || metadata?.status === "size_unavailable";
+  const manualFallbackAllowed = metadata?.status === "unsupported" || metadata?.status === "size_unavailable" || metadata?.status === "inaccessible";
   const providerLabel = metadata?.sourceProvider.replaceAll("_", " ") ?? "";
 
   return (

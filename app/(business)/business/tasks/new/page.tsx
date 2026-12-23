@@ -26,6 +26,7 @@ type MissionCategory = {
 
 type CampaignBundle = {
   id: string;
+  kind?: "status" | "reels" | "posts" | "community" | "music" | "feedback" | "app";
   name: string;
   description: string;
   bestFor: string;
@@ -115,7 +116,7 @@ const missionCategories: MissionCategory[] = [
     goals: ["Brand awareness", "Event awareness", "Product promotion", "Creator content promotion", "Local visibility"],
     contentLabel: "Content or campaign link",
     contentPlaceholder: "Paste a flyer, post, video, or landing page link",
-    contentTypes: ["Flyer", "Text post", "Social post", "Announcement", "Promo video", "Offer"],
+    contentTypes: ["Text post", "Image post", "Video post", "Flyer", "Social post", "Announcement", "Promo video", "Offer"],
     defaultActions: ["Post the campaign content", "Keep visible for 12 hours", "Submit screenshot proof"],
     defaultAudience: ["Local Promoters", "Students", "Community Influencers", "General Growth Partners"],
   },
@@ -188,19 +189,30 @@ const visibleMissionCategories = missionCategories.filter((category) => !["apps"
 const bundles: CampaignBundle[] = [
   {
     id: "story-status",
-    name: "Story & Status Awareness",
-    description: "WhatsApp, Instagram, Facebook, Telegram, TikTok, and Snapchat status visibility.",
+    kind: "status",
+    name: "Status",
+    description: "Publish text, images, or videos to supported stories and status feeds.",
     bestFor: "flyers, event visibility, local awareness, creator awareness",
-    platforms: ["WhatsApp", "Instagram", "Facebook", "Telegram", "TikTok", "Snapchat"],
+    platforms: ["WhatsApp", "Instagram", "Facebook", "Telegram", "Snapchat"],
     actionHint: ["Keep visible for 12 hours", "Submit screenshot proof"],
   },
   {
     id: "short-video",
-    name: "Short-Form Video Boost",
-    description: "TikTok, Instagram Reels, and Facebook Reels participation.",
+    kind: "reels",
+    name: "Reels & short videos",
+    description: "Publish video to TikTok, Instagram Reels, Facebook Reels, YouTube Shorts, or Snapchat Spotlight.",
     bestFor: "viral momentum, music campaigns, creator growth, promo videos",
-    platforms: ["TikTok", "Instagram Reels", "Facebook Reels"],
+    platforms: ["TikTok", "Instagram Reels", "Facebook Reels", "YouTube Shorts", "Snapchat Spotlight"],
     actionHint: ["Watch or repost video", "Use required caption or campaign instruction", "Submit link or screenshot proof"],
+  },
+  {
+    id: "social-post",
+    kind: "posts",
+    name: "Posts",
+    description: "Publish text, image, or video posts to supported social feeds.",
+    bestFor: "feed posts, announcements, offers, and creator updates",
+    platforms: ["Facebook", "Instagram", "TikTok", "X"],
+    actionHint: ["Publish the supplied post", "Keep visible for the required duration", "Submit screenshot proof"],
   },
   {
     id: "community-distribution",
@@ -245,17 +257,17 @@ const bundles: CampaignBundle[] = [
 ];
 
 const reachPackages: ReachPackage[] = [
-  { id: "starter", name: "Starter", contributors: 50, duration: "3 days" },
-  { id: "growth", name: "Growth", contributors: 100, duration: "5 days" },
-  { id: "momentum", name: "Momentum", contributors: 250, duration: "7 days" },
+  { id: "starter", name: "Starter", contributors: 30, duration: "3 days" },
+  { id: "growth", name: "Growth", contributors: 50, duration: "5 days" },
+  { id: "momentum", name: "Momentum", contributors: 100, duration: "7 days" },
 ];
 
-const steps = ["Category", "Goal", "Content", "Bundle & Platform", "Actions & Reach", "Location", "Preview"];
+const steps = ["Type", "Goal", "Content", "Platforms", "Setup", "Audience", "Review"];
 const stepHeroCopy = [
   {
-    eyebrow: "Step 1 / Mission category",
-    title: "Select the campaign mission category",
-    description: "Choose the type of growth participation this campaign needs before setting goals, content, platforms, reach, and location.",
+    eyebrow: "Step 1 / Campaign type",
+    title: "What kind of campaign are you creating?",
+    description: "Choose content promotion, music promotion, community growth, app testing, or feedback. We’ll tailor the remaining steps to that campaign type.",
   },
   {
     eyebrow: "Step 2 / Campaign goal",
@@ -263,14 +275,14 @@ const stepHeroCopy = [
     description: "Pick the goal that should guide reward recommendations, growth partner actions, proof style, and the best campaign path.",
   },
   {
-    eyebrow: "Step 3 / Campaign content",
-    title: "Attach the content growth partners will use",
-    description: "Upload or link the exact flyer, post, video, app, community, survey, or asset growth partners need to complete the mission.",
+    eyebrow: "Step 3 / Content and format",
+    title: "Choose the post format and add its content",
+    description: "Choose text, image, or video, then provide the exact copy, upload, or link growth partners will use.",
   },
   {
-    eyebrow: "Step 4 / Bundle and platform",
-    title: "Select the bundle and platform",
-    description: "Choose where growth partners should participate, then select the exact platform actions that match your campaign content.",
+    eyebrow: "Step 4 / Platforms and duration",
+    title: "Choose where and how long to post",
+    description: "Select 6, 12, or 24 hours, then choose a compatible Status, Reels, or Posts platform. Rewards update to match the format and duration.",
   },
   {
     eyebrow: "Step 5 / Actions and reach",
@@ -283,8 +295,8 @@ const stepHeroCopy = [
     description: "Choose matching interests and decide whether the campaign should reach growth partners nationwide or in specific locations.",
   },
   {
-    eyebrow: "Step 7 / Campaign preview",
-    title: "Review the campaign before payment",
+    eyebrow: "Step 7 / Review and launch",
+    title: "Review the campaign before launch",
     description: "Check the growth partner experience, content, platforms, reward, reach, location, and total campaign cost before submitting.",
   },
 ];
@@ -318,6 +330,7 @@ type CampaignBuilderDraft = {
   selectedInterests: string[];
   reachId: string;
   customContributors: string;
+  customDurationDays?: string;
   locationMode: "nationwide" | "exact";
   targetLocations: TargetLocation[];
   locationSearchDraft: TargetLocation;
@@ -327,32 +340,32 @@ const goalInfo: Record<string, GoalInfo> = {
   "Brand awareness": {
     detail: "Put your brand in front of real people through simple social visibility actions.",
     titlePlaceholder: "Build awareness for my fashion brand",
-    bundleIds: ["story-status", "short-video", "community-distribution"],
+    bundleIds: ["story-status", "short-video", "social-post", "community-distribution"],
   },
   "Event awareness": {
     detail: "Spread event flyers, reminders, and announcements before the event date.",
     titlePlaceholder: "Promote my Lagos pop-up event",
-    bundleIds: ["story-status", "community-distribution", "short-video"],
+    bundleIds: ["story-status", "community-distribution", "short-video", "social-post"],
   },
   "Product promotion": {
     detail: "Get growth partners to share product offers, launches, and sales content.",
     titlePlaceholder: "Promote my skincare product launch",
-    bundleIds: ["story-status", "short-video", "community-distribution"],
+    bundleIds: ["story-status", "short-video", "social-post", "community-distribution"],
   },
   "Creator content promotion": {
     detail: "Push creator posts, videos, and announcements across audience-friendly channels.",
     titlePlaceholder: "Boost my new creator content drop",
-    bundleIds: ["short-video", "story-status", "community-distribution"],
+    bundleIds: ["short-video", "story-status", "social-post", "community-distribution"],
   },
   "Local visibility": {
     detail: "Reach nearby audiences through local groups, statuses, and community shares.",
     titlePlaceholder: "Increase visibility for my local business",
-    bundleIds: ["community-distribution", "story-status"],
+    bundleIds: ["community-distribution", "story-status", "social-post"],
   },
   "New song awareness": {
     detail: "Get growth partners to promote a new song or artist through status posts, stories, and social sharing.",
     titlePlaceholder: "Promote my new single",
-    bundleIds: ["story-status", "streaming-awareness", "short-video"],
+    bundleIds: ["story-status", "streaming-awareness", "short-video", "social-post"],
   },
   "Music link promotion": {
     detail: "Get growth partners to share, post, or promote your music link to real audiences.",
@@ -362,17 +375,17 @@ const goalInfo: Record<string, GoalInfo> = {
   "Cover art promotion": {
     detail: "Get growth partners to post your cover art with your music link or release message.",
     titlePlaceholder: "Promote my song cover art",
-    bundleIds: ["story-status", "short-video"],
+    bundleIds: ["story-status", "short-video", "social-post"],
   },
   "Release promotion": {
     detail: "Push a song, EP, album, or artist release through status, story, link, and social promo actions.",
     titlePlaceholder: "Promote my new music release",
-    bundleIds: ["short-video", "story-status"],
+    bundleIds: ["short-video", "story-status", "social-post"],
   },
   "Artist visibility": {
     detail: "Grow recognition for an artist through growth partner shares, status posts, and social promotion.",
     titlePlaceholder: "Increase visibility for my artist profile",
-    bundleIds: ["story-status", "streaming-awareness", "short-video"],
+    bundleIds: ["story-status", "streaming-awareness", "short-video", "social-post"],
   },
   "New community launch": {
     detail: "Bring initial members into a new group or community with join proof.",
@@ -437,11 +450,10 @@ const goalInfo: Record<string, GoalInfo> = {
 };
 
 const pricingOptions: PricingOption[] = [
-  { id: "content-whatsapp-status", categoryId: "content", bundleId: "story-status", label: "WhatsApp status post", platform: "WhatsApp", rewardQlt: 1200, actionHint: "Post to WhatsApp status and submit screenshot proof" },
+  { id: "content-whatsapp-status", categoryId: "content", bundleId: "story-status", label: "WhatsApp status", platform: "WhatsApp", rewardQlt: 1500, actionHint: "Publish the selected campaign text, image, or video to WhatsApp Status and submit screenshot proof" },
   { id: "content-instagram-status", categoryId: "content", bundleId: "story-status", label: "Instagram status post", platform: "Instagram", rewardQlt: 700, actionHint: "Post to Instagram status and submit screenshot proof" },
   { id: "content-facebook-status", categoryId: "content", bundleId: "story-status", label: "Facebook status post", platform: "Facebook", rewardQlt: 1050, actionHint: "Post to Facebook status and submit screenshot proof" },
   { id: "content-telegram-status", categoryId: "content", bundleId: "story-status", label: "Telegram status post", platform: "Telegram", rewardQlt: 500, actionHint: "Post to Telegram status and submit screenshot proof" },
-  { id: "content-tiktok-status", categoryId: "content", bundleId: "story-status", label: "TikTok status post", platform: "TikTok", rewardQlt: 1050, actionHint: "Post to TikTok status and submit screenshot proof" },
   { id: "content-snapchat-status", categoryId: "content", bundleId: "story-status", label: "Snapchat status post", platform: "Snapchat", rewardQlt: 600, actionHint: "Post to Snapchat status/story and submit screenshot proof" },
   { id: "content-whatsapp-group", categoryId: "content", bundleId: "community-distribution", label: "WhatsApp group share", platform: "WhatsApp Groups", rewardQlt: 1500, actionHint: "Share to a WhatsApp group/community and submit proof" },
   { id: "content-facebook-group", categoryId: "content", bundleId: "community-distribution", label: "Facebook group share", platform: "Facebook Groups", rewardQlt: 1800, actionHint: "Share to a Facebook group and submit proof" },
@@ -450,14 +462,22 @@ const pricingOptions: PricingOption[] = [
   { id: "video-instagram-reel", categoryId: "content", bundleId: "short-video", label: "Instagram Reel Share", platform: "Instagram Reels", rewardQlt: 4000, actionHint: "Share the reel on Instagram and submit proof" },
   { id: "video-facebook-reel", categoryId: "content", bundleId: "short-video", label: "Facebook Reel Share", platform: "Facebook Reels", rewardQlt: 2250, actionHint: "Share the reel on Facebook and submit proof" },
   { id: "video-youtube-shorts", categoryId: "content", bundleId: "short-video", label: "YouTube Shorts Share", platform: "YouTube Shorts", rewardQlt: 3000, actionHint: "Share as a YouTube Short and submit proof" },
-  { id: "video-whatsapp-status", categoryId: "content", bundleId: "short-video", label: "WhatsApp Status Video Share", platform: "WhatsApp Status", rewardQlt: 4500, actionHint: "Share the video on WhatsApp Status and submit proof" },
-  { id: "video-x-twitter", categoryId: "content", bundleId: "short-video", label: "X (Twitter) Share", platform: "X (Twitter)", rewardQlt: 4000, actionHint: "Share the short video on X and submit proof" },
+  { id: "video-snapchat-spotlight", categoryId: "content", bundleId: "short-video", label: "Snapchat Spotlight video", platform: "Snapchat Spotlight", rewardQlt: 1500, actionHint: "Publish the campaign video to Snapchat Spotlight and submit proof" },
+  { id: "video-whatsapp-status", categoryId: "content", bundleId: "story-status", label: "WhatsApp Status video", platform: "WhatsApp Status", rewardQlt: 4500, actionHint: "Share the video on WhatsApp Status and submit proof" },
+  { id: "video-x-twitter", categoryId: "content", bundleId: "social-post", label: "X video post", platform: "X", rewardQlt: 4000, actionHint: "Publish the short video as an X post and submit proof" },
+  { id: "content-facebook-post", categoryId: "content", bundleId: "social-post", label: "Facebook feed post", platform: "Facebook", rewardQlt: 1050, actionHint: "Publish the supplied text, image, or video as a Facebook post and submit screenshot proof" },
+  { id: "content-instagram-post", categoryId: "content", bundleId: "social-post", label: "Instagram feed post", platform: "Instagram", rewardQlt: 700, actionHint: "Publish the supplied text, image, or video as an Instagram post and submit screenshot proof" },
+  { id: "content-tiktok-post", categoryId: "content", bundleId: "social-post", label: "TikTok post", platform: "TikTok", rewardQlt: 1050, actionHint: "Publish the supplied text, image, or video as a TikTok post and submit screenshot proof" },
+  { id: "content-x-post", categoryId: "content", bundleId: "social-post", label: "X post", platform: "X", rewardQlt: 1050, actionHint: "Publish the supplied text, image, or video as an X post and submit screenshot proof" },
   { id: "music-whatsapp-status", categoryId: "music", bundleId: "story-status", label: "WhatsApp music status promo", platform: "WhatsApp", rewardQlt: 1200, actionHint: "Post the approved song link, cover art, or music promo to WhatsApp status and submit screenshot proof" },
   { id: "music-instagram-story", categoryId: "music", bundleId: "story-status", label: "Instagram music story promo", platform: "Instagram", rewardQlt: 700, actionHint: "Post the approved music promo to Instagram story and submit screenshot proof" },
   { id: "music-facebook-story", categoryId: "music", bundleId: "story-status", label: "Facebook music story promo", platform: "Facebook", rewardQlt: 1050, actionHint: "Post the approved music promo to Facebook story and submit screenshot proof" },
   { id: "music-telegram-status", categoryId: "music", bundleId: "story-status", label: "Telegram music status promo", platform: "Telegram", rewardQlt: 500, actionHint: "Post the approved music promo to Telegram status/story and submit screenshot proof" },
-  { id: "music-tiktok-story", categoryId: "music", bundleId: "story-status", label: "TikTok music story promo", platform: "TikTok", rewardQlt: 1050, actionHint: "Post the approved music promo to TikTok story and submit screenshot proof" },
   { id: "music-snapchat-status", categoryId: "music", bundleId: "story-status", label: "Snapchat music status promo", platform: "Snapchat", rewardQlt: 600, actionHint: "Post the approved music promo to Snapchat status/story and submit screenshot proof" },
+  { id: "music-facebook-post", categoryId: "music", bundleId: "social-post", label: "Facebook music post", platform: "Facebook", rewardQlt: 1050, actionHint: "Publish the approved music promo as a Facebook feed post and submit screenshot proof" },
+  { id: "music-instagram-post", categoryId: "music", bundleId: "social-post", label: "Instagram music post", platform: "Instagram", rewardQlt: 700, actionHint: "Publish the approved music promo as an Instagram feed post and submit screenshot proof" },
+  { id: "music-tiktok-post", categoryId: "music", bundleId: "social-post", label: "TikTok music post", platform: "TikTok", rewardQlt: 1050, actionHint: "Publish the approved music promo as a TikTok post and submit screenshot proof" },
+  { id: "music-x-post", categoryId: "music", bundleId: "social-post", label: "X music post", platform: "X", rewardQlt: 1050, actionHint: "Publish the approved music promo as an X post and submit screenshot proof" },
   { id: "music-audiomack-link", categoryId: "music", bundleId: "streaming-awareness", label: "Audiomack link promotion", platform: "Audiomack", rewardQlt: 1000, actionHint: "Share or post the Audiomack music link as instructed and submit screenshot proof" },
   { id: "music-spotify-link", categoryId: "music", bundleId: "streaming-awareness", label: "Spotify link promotion", platform: "Spotify", rewardQlt: 1100, actionHint: "Share or post the Spotify music link as instructed and submit screenshot proof" },
   { id: "music-boomplay-link", categoryId: "music", bundleId: "streaming-awareness", label: "Boomplay link promotion", platform: "Boomplay", rewardQlt: 1000, actionHint: "Share or post the Boomplay music link as instructed and submit screenshot proof" },
@@ -466,7 +486,7 @@ const pricingOptions: PricingOption[] = [
   { id: "music-tiktok-link", categoryId: "music", bundleId: "streaming-awareness", label: "TikTok music link promotion", platform: "TikTok", rewardQlt: 1200, actionHint: "Share or post the TikTok music link as instructed and submit screenshot proof" },
   { id: "music-artist-page", categoryId: "music", bundleId: "streaming-awareness", label: "Artist page promotion", platform: "Artist Page", rewardQlt: 1200, actionHint: "Share or post the artist page as instructed and submit screenshot proof" },
   { id: "music-promo-url", categoryId: "music", bundleId: "streaming-awareness", label: "Promo URL promotion", platform: "Promo URL", rewardQlt: 1000, actionHint: "Share or post the music promo URL as instructed and submit screenshot proof" },
-  { id: "music-whatsapp-video", categoryId: "music", bundleId: "short-video", label: "WhatsApp Status Video music promo", platform: "WhatsApp Status Video", rewardQlt: 1400, actionHint: "Post the approved music video promo to WhatsApp Status and submit screenshot proof" },
+  { id: "music-whatsapp-video", categoryId: "music", bundleId: "story-status", label: "WhatsApp Status video music promo", platform: "WhatsApp Status Video", rewardQlt: 1400, actionHint: "Post the approved music video promo to WhatsApp Status and submit screenshot proof" },
   { id: "music-instagram-reel", categoryId: "music", bundleId: "short-video", label: "Instagram Reel music promo", platform: "Instagram Reel", rewardQlt: 2000, actionHint: "Create or repost an Instagram Reel using the approved music promo asset or link and submit proof" },
   { id: "music-facebook-reel", categoryId: "music", bundleId: "short-video", label: "Facebook Reel music promo", platform: "Facebook Reel", rewardQlt: 2250, actionHint: "Create or repost a Facebook Reel using the approved music promo asset or link and submit proof" },
   { id: "music-tiktok-video", categoryId: "music", bundleId: "short-video", label: "TikTok Video music promo", platform: "TikTok Video", rewardQlt: 2250, actionHint: "Create or repost a TikTok video using the approved music promo asset or link and submit proof" },
@@ -491,26 +511,65 @@ const pricingOptions: PricingOption[] = [
   { id: "feedback-detailed-review", categoryId: "feedback", bundleId: "user-feedback", label: "Detailed review", platform: "Review Form", rewardQlt: 5000, actionHint: "Submit a detailed review with useful observations and clear reasoning" },
 ];
 
-const TEXT_POST_DURATION_REWARDS_QLT: Record<number, number> = { 6: 700, 12: 1050, 24: 1400 };
-const VIDEO_POST_DURATION_REWARDS_QLT: Record<number, number> = { 6: 1500, 12: 2250, 24: 3000 };
-const DURATION_PRICED_OPTION_IDS = [
-  "content-facebook-status", "content-tiktok-status", "music-facebook-story", "music-tiktok-story",
-  "video-tiktok-share", "video-facebook-reel", "music-facebook-reel", "music-tiktok-video",
-];
+const SOCIAL_STATUS_REWARDS_QLT = {
+  text: {
+    WhatsApp: { 6: 1000, 12: 1500, 24: 2000 },
+    Instagram: { 6: 750, 12: 1100, 24: 1500 },
+    Facebook: { 6: 700, 12: 1050, 24: 1400 },
+    TikTok: { 6: 700, 12: 1050, 24: 1400 },
+    Snapchat: { 6: 500, 12: 750, 24: 1000 },
+    Telegram: { 6: 400, 12: 600, 24: 800 },
+  },
+  image: {
+    WhatsApp: { 6: 1250, 12: 1750, 24: 2500 },
+    Instagram: { 6: 950, 12: 1350, 24: 1900 },
+    Facebook: { 6: 850, 12: 1200, 24: 1700 },
+    TikTok: { 6: 850, 12: 1200, 24: 1700 },
+    Snapchat: { 6: 650, 12: 900, 24: 1300 },
+    Telegram: { 6: 500, 12: 750, 24: 1000 },
+  },
+  video: {
+    WhatsApp: { 6: 2000, 12: 3000, 24: 4000 },
+    Instagram: { 6: 1600, 12: 2400, 24: 3200 },
+    Facebook: { 6: 1500, 12: 2250, 24: 3000 },
+    TikTok: { 6: 1500, 12: 2250, 24: 3000 },
+    Snapchat: { 6: 1100, 12: 1650, 24: 2200 },
+    Telegram: { 6: 900, 12: 1350, 24: 1800 },
+  },
+} as const;
+const VIDEO_REEL_DURATION_REWARDS_QLT: Record<number, number> = { 6: 1500, 12: 2250, 24: 3000 };
+
+function getCampaignMediaFormat(contentType: string): "text" | "image" | "video" {
+  const normalized = contentType.toLowerCase();
+  if (/video|reel|short/.test(normalized)) return "video";
+  if (/image|flyer|social post|cover art/.test(normalized)) return "image";
+  return "text";
+}
 
 function getVisibilityHours(actions: string[]) {
   const match = actions.find((action) => /keep .*visible for \d+ hours?/i.test(action))?.match(/(\d+)\s*hours?/i);
   return match ? Number(match[1]) : 12;
 }
 
-function getDurationAdjustedPricing(option: PricingOption, visibilityHours: number): PricingOption {
-  const isTextStoryPost = option.bundleId === "story-status"
-    && ["Facebook", "TikTok"].includes(option.platform)
-    && ["content-facebook-status", "content-tiktok-status", "music-facebook-story", "music-tiktok-story"].includes(option.id);
+function getDurationAdjustedPricing(option: PricingOption, visibilityHours: number, contentType = "") {
+  if (option.categoryId === "content" && ["story-status", "social-post", "short-video"].includes(option.bundleId)) {
+    const format = getCampaignMediaFormat(contentType);
+    if (option.platform === "X" && format === "video") return { ...option, rewardQlt: 4000 };
+    const platform = option.platform === "WhatsApp Status" ? "WhatsApp"
+      : option.platform === "Instagram Reels" ? "Instagram"
+        : option.platform === "Facebook Reels" ? "Facebook"
+          : option.platform === "Snapchat Spotlight" ? "Snapchat"
+            : option.platform === "X" || option.platform === "YouTube Shorts" ? null
+              : option.platform;
+    const rewardByDuration = platform
+      ? SOCIAL_STATUS_REWARDS_QLT[format][platform as keyof typeof SOCIAL_STATUS_REWARDS_QLT.text]
+      : undefined;
+    const rewardQlt = rewardByDuration?.[visibilityHours as keyof typeof rewardByDuration];
+    if (rewardQlt !== undefined) return { ...option, rewardQlt };
+  }
   const isVideoPost = option.bundleId === "short-video"
     && ["video-tiktok-share", "video-facebook-reel", "music-facebook-reel", "music-tiktok-video"].includes(option.id);
-  if (isTextStoryPost) return { ...option, rewardQlt: TEXT_POST_DURATION_REWARDS_QLT[visibilityHours] ?? TEXT_POST_DURATION_REWARDS_QLT[12] };
-  if (isVideoPost) return { ...option, rewardQlt: VIDEO_POST_DURATION_REWARDS_QLT[visibilityHours] ?? VIDEO_POST_DURATION_REWARDS_QLT[12] };
+  if (isVideoPost) return { ...option, rewardQlt: VIDEO_REEL_DURATION_REWARDS_QLT[visibilityHours] ?? VIDEO_REEL_DURATION_REWARDS_QLT[12] };
   return option;
 }
 
@@ -544,11 +603,13 @@ function isPricingOptionForGoal(option: PricingOption, goal: string) {
   return true;
 }
 
-function getPricingOptions(categoryId: string, bundleId: string, goal = "") {
+function getPricingOptions(categoryId: string, bundleId: string, goal = "", contentType = "") {
   return pricingOptions.filter((option) => (
     option.categoryId === categoryId
     && option.bundleId === bundleId
     && isPricingOptionForGoal(option, goal)
+    && !["video-whatsapp-status", "video-x-twitter"].includes(option.id)
+    && !(categoryId === "content" && contentType === "Text post" && option.id === "content-instagram-post")
   ));
 }
 
@@ -560,10 +621,11 @@ function getGoalInfo(goal: string) {
   };
 }
 
-function getRecommendedBundles(categoryId: string, goal: string) {
+function getRecommendedBundles(categoryId: string, goal: string, contentType = "") {
   const info = getGoalInfo(goal);
   return bundles.filter((bundle) => {
     const hasPricing = pricingOptions.some((option) => option.categoryId === categoryId && option.bundleId === bundle.id);
+    if (categoryId === "content" && bundle.id === "short-video" && !/video|reel|short/i.test(contentType)) return false;
     return hasPricing && info.bundleIds.includes(bundle.id);
   });
 }
@@ -731,7 +793,9 @@ function buildRequiredMissionSteps(input: {
     ? "Open the song, artist, or release link above. If a campaign image or video is attached, download it to your device too."
     : "Download the campaign image or video above and save it to your device. If it opens from a link, open the link first, then save the media you will post.";
   const publishStep = input.isTextPost
-    ? `Open the selected status or story platform${input.platforms.length === 1 ? "" : "s"}: ${platformList}. Create a text status or story, paste the exact campaign text, and publish it.`
+    ? input.bundleId === "story-status"
+      ? `Open the selected status or story platform${input.platforms.length === 1 ? "" : "s"}: ${platformList}. Create a text status or story, paste the exact campaign text, and publish it.`
+      : `Open the selected social platform${input.platforms.length === 1 ? "" : "s"}: ${platformList}. Create a text feed post, paste the exact campaign text, and publish it.`
     : isMusicLinkMission
     ? `Open each selected platform: ${platformList}. Create a new post or status, add the music link or downloaded campaign media, paste the caption for that platform, and publish it.`
     : isCommunityPost
@@ -777,8 +841,8 @@ function getBundleDisplay(bundle: CampaignBundle, categoryId: string) {
     return {
       ...bundle,
       name: "Music Status Promotion",
-      description: "Growth Partners post your song link, cover art, or release promo on WhatsApp, Instagram, Facebook, Telegram, TikTok, and Snapchat.",
-      platforms: ["WhatsApp", "Instagram", "Facebook", "Telegram", "TikTok", "Snapchat"],
+      description: "Growth Partners share your song link, cover art, or release promo through supported status and story feeds.",
+      platforms: ["WhatsApp", "Instagram", "Facebook", "Telegram", "Snapchat"],
       actionHint: ["Post the approved music promo asset", "Keep visible for 12 hours", "Submit screenshot proof of the promotion"],
     };
   }
@@ -788,7 +852,7 @@ function getBundleDisplay(bundle: CampaignBundle, categoryId: string) {
       ...bundle,
       name: "Short Video Music Promotion",
       description: "Growth Partners promote your music through short-form video platforms using your approved promo asset or link.",
-      platforms: ["WhatsApp Status Video", "Instagram Reel", "Facebook Reel", "TikTok Video", "YouTube Shorts", "Snapchat Spotlight"],
+      platforms: ["Instagram Reel", "Facebook Reel", "TikTok Video", "YouTube Shorts", "Snapchat Spotlight"],
       actionHint: ["Create or repost the approved music promo", "Use the provided caption or campaign instruction", "Submit link or screenshot proof"],
     };
   }
@@ -833,23 +897,30 @@ function getRewardRecommendation(categoryId: string, goal: string, bundleId: str
   return { label: "Simple awareness mission", naira: MIN_REWARD_NAIRA, min: MIN_REWARD_NAIRA, max: 40 };
 }
 
-function buildPricing(rewardNaira: number, contributors: number) {
+function buildPricing(rewardNaira: number, contributors: number, additionalRewardQlt = 0) {
+  // QLT is the wallet's smallest pricing unit. Round each contributor's
+  // reward once, then derive every total and fee from that exact QLT amount.
   const reward = Math.max(MIN_REWARD_NAIRA, rewardNaira);
-  const contributorRewards = reward * contributors;
-  const commission = Math.round(contributorRewards * COMMISSION_RATE);
-  const verification = Math.round(contributorRewards * VERIFICATION_RATE);
-  const total = contributorRewards + commission + verification;
+  const rewardQlt = toQlt(reward) + Math.max(0, Math.round(additionalRewardQlt));
+  const contributorRewardsQlt = rewardQlt * contributors;
+  const commissionQlt = Math.round(contributorRewardsQlt * COMMISSION_RATE);
+  const verificationQlt = Math.round(contributorRewardsQlt * VERIFICATION_RATE);
+  const totalQlt = contributorRewardsQlt + commissionQlt + verificationQlt;
+  const contributorRewards = contributorRewardsQlt / QLT_PER_NAIRA;
+  const commission = commissionQlt / QLT_PER_NAIRA;
+  const verification = verificationQlt / QLT_PER_NAIRA;
+  const total = totalQlt / QLT_PER_NAIRA;
 
   return {
     rewardNaira: reward,
-    rewardQlt: toQlt(reward),
+    rewardQlt,
     contributorRewards,
-    contributorRewardsQlt: toQlt(contributorRewards),
+    contributorRewardsQlt,
     commission,
     verification,
     feeTotal: commission + verification,
     total,
-    totalQlt: toQlt(total),
+    totalQlt,
   };
 }
 
@@ -869,7 +940,7 @@ function getContentRequirement(categoryId: string, contentType: string): Content
     return {
       mode: "text",
       title: "Exact text to post required",
-      detail: "Write the exact message growth partners should post to the selected status or story platforms.",
+      detail: "Write the exact message growth partners should publish on the selected status, story, or feed-post platforms.",
       linkLabel: "Optional supporting link",
       linkHint: "Add a link only when the text needs extra context.",
       uploadHint: "No file upload needed",
@@ -899,7 +970,7 @@ function getContentRequirement(categoryId: string, contentType: string): Content
   }
 
   const needsLink = ["app", "android", "ios", "web app", "apk", "song link", "music video", "snippet", "video", "sound", "community", "group", "server", "survey", "feature validation", "review"].some((term) => value.includes(term));
-  const needsUpload = ["flyer", "announcement", "offer"].some((term) => value.includes(term));
+  const needsUpload = ["flyer", "image post", "announcement", "offer"].some((term) => value.includes(term));
 
   if (value.includes("cover art")) {
     return {
@@ -1002,6 +1073,7 @@ export default function NewCampaignPage() {
   const [selectedInterests, setSelectedInterests] = useState<string[]>(categoryInterestDefaults[missionCategories[0].id]);
   const [reachId, setReachId] = useState("starter");
   const [customContributors, setCustomContributors] = useState("");
+  const [customDurationDays, setCustomDurationDays] = useState("");
   const [locationMode, setLocationMode] = useState<"nationwide" | "exact">("nationwide");
   const [targetLocations, setTargetLocations] = useState<TargetLocation[]>([]);
   const [locationSearchDraft, setLocationSearchDraft] = useState<TargetLocation>(createEmptyTargetLocation());
@@ -1021,15 +1093,25 @@ export default function NewCampaignPage() {
 
   const category = useMemo(() => missionCategories.find((item) => item.id === categoryId) ?? missionCategories[0], [categoryId]);
   const selectedGoalInfo = useMemo(() => getGoalInfo(goal), [goal]);
-  const recommendedBundles = useMemo(() => getRecommendedBundles(category.id, goal), [category.id, goal]);
+  const recommendedBundles = useMemo(() => getRecommendedBundles(category.id, goal, contentType), [category.id, goal, contentType]);
   const bundle = useMemo(() => bundles.find((item) => item.id === bundleId) ?? null, [bundleId]);
   const reach = useMemo(() => reachPackages.find((item) => item.id === reachId) ?? reachPackages[0], [reachId]);
   const contributorCount = Math.max(1, Number(customContributors) || reach.contributors);
-  const pricingChoices = useMemo(() => bundle ? getPricingOptions(category.id, bundle.id, goal) : [], [bundle, category.id, goal]);
+  const customDurationValue = Number(customDurationDays);
+  const customContributorValue = Number(customContributors);
+  const hasValidContributorTarget = !customContributors.trim()
+    || (Number.isInteger(customContributorValue) && customContributorValue >= 1 && customContributorValue <= 100000);
+  const hasValidCampaignDuration = !customDurationDays.trim()
+    || (Number.isInteger(customDurationValue) && customDurationValue >= 1 && customDurationValue <= 365);
+  const campaignDurationDays = customDurationDays.trim() && Number.isFinite(customDurationValue)
+    ? Math.min(365, Math.max(1, Math.floor(customDurationValue)))
+    : Number.parseInt(reach.duration, 10) || 3;
+  const campaignDuration = `${campaignDurationDays} day${campaignDurationDays === 1 ? "" : "s"}`;
+  const pricingChoices = useMemo(() => bundle ? getPricingOptions(category.id, bundle.id, goal, contentType) : [], [bundle, category.id, contentType, goal]);
   const visibilityHours = getVisibilityHours(actions);
   const selectedPricingOptions = useMemo(() => pricingChoices
     .filter((item) => selectedPricingIds.includes(item.id))
-    .map((item) => getDurationAdjustedPricing(item, visibilityHours)), [pricingChoices, selectedPricingIds, visibilityHours]);
+    .map((item) => getDurationAdjustedPricing(item, visibilityHours, contentType)), [contentType, pricingChoices, selectedPricingIds, visibilityHours]);
   const selectedPlatformCount = new Set(selectedPricingOptions.map((option) => option.platform.trim().toLowerCase()).filter(Boolean)).size;
   const selectedPricingLabel = summarizePricingOptions(selectedPricingOptions);
   const videoAllowance = useMemo(() => videoEstimate ? estimateVideoDataAllowance({
@@ -1054,10 +1136,10 @@ export default function NewCampaignPage() {
     }
     return getRewardRecommendation(category.id, goal, bundle?.id ?? "", contentType);
   }, [bundle, category.id, contentType, goal, selectedPricingLabel, selectedPricingOptions]);
-  const isVideoCampaign = /video|reel|short/i.test(contentType);
+  const isVideoCampaign = /video|reel|short/i.test(contentType) || bundleId === "short-video";
   const isTextPost = category.id === "content" && contentType === "Text post";
-  const videoAllowanceNaira = videoAllowance?.allowanceNairaPerContributor ?? 0;
-  const pricing = useMemo(() => buildPricing(reward.naira + videoAllowanceNaira, contributorCount), [contributorCount, reward.naira, videoAllowanceNaira]);
+  const videoAllowanceQlt = videoAllowance?.allowanceQltPerContributor ?? 0;
+  const pricing = useMemo(() => buildPricing(reward.naira, contributorCount, videoAllowanceQlt), [contributorCount, reward.naira, videoAllowanceQlt]);
   const selectedPlatforms = selectedPricingOptions.length > 0 ? selectedPricingOptions.map((option) => option.platform) : (bundle?.platforms ?? []);
   const progress = Math.round(((stepIndex + 1) / steps.length) * 100);
   const heroCopy = stepHeroCopy[stepIndex] ?? stepHeroCopy[0];
@@ -1100,7 +1182,9 @@ export default function NewCampaignPage() {
     title.trim().length >= 4 ? "" : "campaign title",
     objective.trim().length >= 10 ? "" : "campaign objective",
     hasCampaignAsset ? "" : isTextPost ? "exact text to post" : "campaign link or attached asset",
+    isVideoCampaign && !hasContentLink ? "video link for the data allowance estimate" : "",
     isVideoCampaign && hasContentLink && !videoEstimate ? "checked video size and data estimate" : "",
+    isVideoCampaign && videoEstimate && !videoAllowance?.rateConfigured ? "active video data allowance rate" : "",
     hasPricingSelection ? "" : "selected platform",
     hasRequiredCampaignCaptions ? "" : useGeneralCaptionForPlatforms ? "general caption for selected platforms" : "caption for every selected platform",
     hasContributorActions ? "" : category.id === "apps" ? "app test instructions" : "required mission actions",
@@ -1109,9 +1193,9 @@ export default function NewCampaignPage() {
   ].filter(Boolean);
   const canSubmit = missingLaunchFields.length === 0;
   const canContinueStep = (
-    (stepIndex !== 2 || (hasCampaignAsset && (!isVideoCampaign || !hasContentLink || Boolean(videoEstimate))))
+    (stepIndex !== 2 || (hasCampaignAsset && (!isVideoCampaign || (hasContentLink && Boolean(videoEstimate?.allowance.rateConfigured)))))
     && (stepIndex !== 3 || (hasPricingSelection && hasRequiredCampaignCaptions))
-    && (stepIndex !== 4 || hasContributorActions)
+    && (stepIndex !== 4 || (hasContributorActions && hasValidContributorTarget && hasValidCampaignDuration))
     && (stepIndex !== 5 || hasLocationTarget)
   );
   const hasEnoughBalance = Number(business?.balance ?? 0) >= pricing.totalQlt;
@@ -1132,6 +1216,7 @@ export default function NewCampaignPage() {
     || selectedPricingIds.length > 0
     || appContributorInstructions.trim().length > 0
     || customContributors.trim().length > 0
+    || customDurationDays.trim().length > 0
     || locationMode !== "nationwide"
     || targetLocations.length > 0;
   const shouldGuardExit = draftReady && hasDraftProgress && !success;
@@ -1162,6 +1247,7 @@ export default function NewCampaignPage() {
     selectedInterests,
     reachId,
     customContributors,
+    customDurationDays,
     locationMode,
     targetLocations,
     locationSearchDraft,
@@ -1182,6 +1268,7 @@ export default function NewCampaignPage() {
     contentLink,
     contentType,
     customContributors,
+    customDurationDays,
     goal,
     locationMode,
     locationSearchDraft,
@@ -1230,6 +1317,7 @@ export default function NewCampaignPage() {
     setSelectedInterests(Array.isArray(draft.selectedInterests) ? draft.selectedInterests : categoryInterestDefaults[missionCategories[0].id]);
     setReachId(draft.reachId || "starter");
     setCustomContributors(draft.customContributors || "");
+    setCustomDurationDays(draft.customDurationDays || "");
     setLocationMode(draft.locationMode === "exact" ? "exact" : "nationwide");
     setTargetLocations(Array.isArray(draft.targetLocations) ? draft.targetLocations : []);
     setLocationSearchDraft(draft.locationSearchDraft ?? createEmptyTargetLocation());
@@ -1455,6 +1543,10 @@ export default function NewCampaignPage() {
 
   const selectContentType = (nextContentType: string) => {
     setContentType(nextContentType);
+    if (bundleId === "short-video" && !/video|reel|short/i.test(nextContentType)) {
+      setBundleId("");
+      setSelectedPricingIds([]);
+    }
     if (nextContentType === "Text post") {
       setContentCaption("");
       setPlatformCaptions({});
@@ -1591,9 +1683,31 @@ export default function NewCampaignPage() {
       setError("Add a campaign link or attach an asset before continuing.");
       return;
     }
-    if (stepIndex === 2 && isVideoCampaign && hasContentLink && !videoEstimate) {
+    if (stepIndex === 2 && isVideoCampaign && !hasContentLink) {
+      setError("Add the video link so its data allowance can be estimated.");
+      return;
+    }
+    if (stepIndex === 2 && isVideoCampaign && !videoEstimate) {
       setError("Check the video link and choose an estimated size before continuing.");
       return;
+    }
+    if (stepIndex === 2 && isVideoCampaign && !videoEstimate?.allowance.rateConfigured) {
+      setError("Video data allowance pricing is unavailable. Ask an administrator to enable the video data rate before continuing.");
+      return;
+    }
+    if (stepIndex === 3 && isVideoCampaign) {
+      if (!hasContentLink) {
+        setError("Add a video link in Campaign Content so its size and data allowance can be calculated.");
+        return;
+      }
+      if (!videoEstimate) {
+        setError("Check the video link and choose an estimated size before continuing.");
+        return;
+      }
+      if (!videoEstimate.allowance.rateConfigured) {
+        setError("Video data allowance pricing is unavailable. Ask an administrator to enable the video data rate before continuing.");
+        return;
+      }
     }
     if (stepIndex === 3 && !hasPricingSelection) {
       setError("Select a bundle and at least one platform before continuing.");
@@ -1607,6 +1721,14 @@ export default function NewCampaignPage() {
     }
     if (stepIndex === 4 && category.id === "apps" && appInstructionSteps.length === 0) {
       setError("Write the app test instructions growth partners should follow.");
+      return;
+    }
+    if (stepIndex === 4 && !hasValidContributorTarget) {
+      setError("Enter a whole number of Growth Partner completions from 1 to 100,000.");
+      return;
+    }
+    if (stepIndex === 4 && !hasValidCampaignDuration) {
+      setError("Enter a whole number of campaign days from 1 to 365.");
       return;
     }
     if (stepIndex === 5 && !hasLocationTarget) {
@@ -1658,7 +1780,7 @@ export default function NewCampaignPage() {
       title: title.trim(),
       category: category.apiCategory,
       reward: String(isVideoCampaign && hasContentLink ? toQlt(reward.naira) : pricing.rewardQlt),
-      duration: reach.duration,
+      duration: campaignDuration,
       instructions,
       steps: contributorSteps,
       proof_type: proofConfig.type,
@@ -1855,7 +1977,7 @@ export default function NewCampaignPage() {
 
           <section className="builderPanel">
             {stepIndex === 0 && (
-              <StepSection eyebrow="Step 1" title="Select mission category" note="Start with the type of growth participation this campaign needs.">
+              <StepSection eyebrow="Step 1" title="What kind of campaign are you creating?" note="Start with a campaign type. The next steps will adapt to the mission you choose.">
                 <div className="categoryGrid">
                   {visibleMissionCategories.map((item) => (
                     <button key={item.id} type="button" className={item.id === categoryId ? "choiceCard active" : "choiceCard"} onClick={() => setCategoryId(item.id)}>
@@ -1896,7 +2018,8 @@ export default function NewCampaignPage() {
             )}
 
             {stepIndex === 2 && (
-              <StepSection eyebrow="Step 3" title="Attach campaign content" note="Add the exact content growth partners will promote, test, join, review, or respond to.">
+              <StepSection eyebrow="Step 3" title="Choose the post format and add its content" note="Choose text, image, or video, then provide the exact copy, upload, or link growth partners will use.">
+                <p className="eyebrow">Campaign format</p>
                 <div className="pillGrid">
                   {category.contentTypes.map((item) => (
                     <button key={item} type="button" className={contentType === item ? "pill active" : "pill"} onClick={() => selectContentType(item)}>{item}</button>
@@ -1914,7 +2037,7 @@ export default function NewCampaignPage() {
                       <textarea
                         value={campaignText}
                         onChange={(event) => setCampaignText(event.target.value)}
-                        placeholder="Type the exact status or story text Growth Partners should publish."
+                        placeholder="Type the exact text Growth Partners should publish as a status or feed post."
                         rows={6}
                         maxLength={1200}
                       />
@@ -1978,18 +2101,38 @@ export default function NewCampaignPage() {
             )}
 
             {stepIndex === 3 && (
-              <StepSection eyebrow="Step 4" title="Choose bundle and platform" note="Pick a bundle, then check one or more platforms inside that bundle.">
+              <StepSection eyebrow="Step 4" title="Choose platforms and set post duration" note="First choose how long the post should stay visible. Platform prices update for the selected text, image, or video format, then choose Status, Reels, or Posts.">
+                {category.id === "content" && getActionChoices(actions).some((item) => VISIBILITY_ACTIONS.includes(item as typeof VISIBILITY_ACTIONS[number])) && (
+                  <div className="missionVisibilityChoices">
+                    <strong>How long should each post stay visible?</strong>
+                    <p>Longer visibility has a different platform reward. Prices below update when you choose a duration.</p>
+                    <div>
+                      {getActionChoices(actions).filter((item) => VISIBILITY_ACTIONS.includes(item as typeof VISIBILITY_ACTIONS[number])).map((item) => (
+                        <label key={item} className={actions.includes(item) ? "active" : ""}>
+                          <input
+                            type="radio"
+                            name="visibility-duration"
+                            checked={actions.includes(item)}
+                            onChange={() => toggleAction(item)}
+                          />
+                          <span>{item}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="bundleGrid">
                   {recommendedBundles.map((item) => {
-                    const itemPricing = getPricingOptions(category.id, item.id, goal);
+                    const itemPricing = getPricingOptions(category.id, item.id, goal, contentType);
                     const isActive = item.id === bundleId;
                     const itemDisplay = getBundleDisplay(item, category.id);
                     return (
                       <div key={item.id} className={isActive ? "bundleCard active" : "bundleCard"}>
                         <button type="button" className="bundleSelectButton" onClick={() => selectBundle(item.id)}>
+                          {item.kind && <span className="bundleKindBadge">{item.kind === "reels" ? "REELS" : item.kind.toUpperCase()}</span>}
                           <strong>{itemDisplay.name}</strong>
                           <span>{itemDisplay.description}</span>
-                          <small>{itemDisplay.platforms.join(" / ")}</small>
+                          <small>{itemPricing.map((option) => option.platform).filter((platform, index, all) => all.indexOf(platform) === index).join(" / ")}</small>
                         </button>
                         {isActive && (
                           <div className="bundlePricingList">
@@ -2006,7 +2149,7 @@ export default function NewCampaignPage() {
                                   <small>{option.platform}</small>
                                 </span>
                                 <em>{(() => {
-                                  const pricedOption = getDurationAdjustedPricing(option, getVisibilityHours(actions));
+                                  const pricedOption = getDurationAdjustedPricing(option, getVisibilityHours(actions), contentType);
                                   return `${pricedOption.rewardQlt.toLocaleString()} QLT`;
                                 })()}</em>
                               </label>
@@ -2019,6 +2162,21 @@ export default function NewCampaignPage() {
                     );
                   })}
                 </div>
+                {bundleId === "short-video" && category.id === "music" && contentLink.trim().length >= 3 && !videoEstimate && (
+                  <div className="fieldBlock">
+                    <p className="inlineSectionTitle">Video size and data allowance</p>
+                    <VideoLinkInspector url={contentLink} contributorCount={contributorCount} platformCount={selectedPlatformCount} onEstimateChange={handleVideoEstimateChange} />
+                  </div>
+                )}
+                {bundleId === "short-video" && !hasContentLink && (
+                  <div className="fieldNotice" role="status">
+                    <div>
+                      <strong>Video size is needed for the data allowance</strong>
+                      <span>Add a video link in Campaign Content. We’ll detect its size or let you enter an estimate.</span>
+                    </div>
+                    <button type="button" onClick={() => setStepIndex(2)}>Add video link</button>
+                  </div>
+                )}
                 {isVideoCampaign && selectedPricingOptions.length > 0 && videoAllowance && (
                   <div className="fieldNotice" role="status">
                     <div>
@@ -2102,7 +2260,7 @@ export default function NewCampaignPage() {
             )}
 
             {stepIndex === 4 && (
-              <StepSection eyebrow="Step 5" title="Review required steps and campaign size" note="The mission flow creates required steps from the campaign type and selected platforms. Add any extra business instructions, then choose your completion target and campaign run time.">
+              <StepSection eyebrow="Step 5" title="Set campaign actions and reach" note="Review the steps growth partners must complete, add any business instructions, and choose your completion target and campaign run time.">
                 {category.id === "apps" ? (
                   <div className="appInstructionPanel">
                     <header className="appInstructionTop">
@@ -2135,25 +2293,6 @@ export default function NewCampaignPage() {
                       <p>Required actions and post visibility</p>
                       <strong>{requiredMissionSteps.length} steps</strong>
                     </div>
-                    {category.id !== "apps" && getActionChoices(actions).some((item) => VISIBILITY_ACTIONS.includes(item as typeof VISIBILITY_ACTIONS[number])) && (
-                      <div className="missionVisibilityChoices">
-                        <strong>How long should each post stay visible?</strong>
-                        <p>Choose the required visibility time. This will be included in the numbered mission steps.</p>
-                        <div>
-                          {getActionChoices(actions).filter((item) => VISIBILITY_ACTIONS.includes(item as typeof VISIBILITY_ACTIONS[number])).map((item) => (
-                            <label key={item} className={actions.includes(item) ? "active" : ""}>
-                              <input
-                                type="radio"
-                                name="visibility-duration"
-                                checked={actions.includes(item)}
-                                onChange={() => toggleAction(item)}
-                              />
-                              <span>{item}</span>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-                    )}
                     <p className="missionStepOrderIntro">Complete every step in order. Follow the instructions in each one, then submit the proof or response requested at the end.</p>
                     <ol>
                       {requiredMissionSteps.map((step, index) => <li key={`${step}-${index}`}>{step}</li>)}
@@ -2184,12 +2323,12 @@ export default function NewCampaignPage() {
                 </div>
                 <div className="sectionDivider" />
                 <div className="reachSectionIntro">
-                  <p className="inlineSectionTitle">Campaign size and run time</p>
-                  <p className="fieldHelp">Choose a suggested campaign size below. The number is your target for approved growth partner completions; the duration is how long the campaign stays open.</p>
+                  <p className="inlineSectionTitle">Set campaign duration and contributor target</p>
+                  <p className="fieldHelp">Choose a quick preset or enter your own campaign length and number of approved Growth Partner completions.</p>
                 </div>
                 <div className="packageGrid">
                   {reachPackages.map((item) => (
-                    <button key={item.id} type="button" className={item.id === reachId ? "packageCard active" : "packageCard"} onClick={() => setReachId(item.id)}>
+                    <button key={item.id} type="button" className={item.id === reachId && !customDurationDays && !customContributors ? "packageCard active" : "packageCard"} onClick={() => { setReachId(item.id); setCustomContributors(""); setCustomDurationDays(""); }}>
                       <strong>{item.name}</strong>
                       <span>Target: {item.contributors.toLocaleString()} approved completions</span>
                       <small>Campaign stays open for {item.duration}</small>
@@ -2197,15 +2336,20 @@ export default function NewCampaignPage() {
                   ))}
                 </div>
                 <label className="fieldBlock compact">
-                  Set a different completion target <small>Optional</small>
-                  <input type="number" min="1" value={customContributors} onChange={(event) => setCustomContributors(event.target.value)} placeholder={`Use ${reach.contributors} completions from ${reach.name}`} />
-                  <span className="fieldHelp">Enter the total number of approved completions you want. Leave this blank to use the selected package.</span>
+                  Target Growth Partner completions <small>Leave blank to use the selected preset</small>
+                  <input type="number" min="1" max="100000" step="1" value={customContributors} onChange={(event) => setCustomContributors(event.target.value)} placeholder={`Preset: ${reach.contributors} completions`} />
+                  <span className="fieldHelp">Enter your own target, such as 1,000. The campaign budget updates with the number you enter.</span>
+                </label>
+                <label className="fieldBlock compact">
+                  Campaign duration in days <small>Leave blank to use the selected preset</small>
+                  <input type="number" min="1" max="365" step="1" value={customDurationDays} onChange={(event) => setCustomDurationDays(event.target.value)} placeholder={`Preset: ${reach.duration}`} />
+                  <span className="fieldHelp">Choose 1 to 365 days. Enter 12 for twelve days or 30 for about one month. Duration sets how long the campaign stays open; it does not add a separate fee yet.</span>
                 </label>
               </StepSection>
             )}
 
             {stepIndex === 5 && (
-              <StepSection eyebrow="Step 6" title="Target people and location" note="Choose the interests and location that make this campaign feel like real human participation.">
+              <StepSection eyebrow="Step 6" title="Choose audience and location" note="Choose the interests and locations that fit the campaign. Leave the location nationwide or narrow it to selected areas.">
                 <div className="interestTargeting">
                   <div>
                     <p className="inlineSectionTitle">Growth Partner interests</p>
@@ -2368,7 +2512,7 @@ export default function NewCampaignPage() {
             )}
 
             {stepIndex === 6 && (
-              <StepSection eyebrow="Step 7" title="Preview campaign" note="This is what the business and growth partner experience are built from.">
+              <StepSection eyebrow="Step 7" title="Review and launch your campaign" note="Confirm campaign content, platform rewards, duration, audience, and total cost before submitting.">
                 <label style={{display:'grid',gap:7,marginBottom:18,color:'var(--qeixova-color-22-22-22)',fontSize:13,fontWeight:800}}>Schedule launch (optional)<input type="datetime-local" min={new Date().toISOString().slice(0,16)} value={scheduledStartAt} onChange={e=>setScheduledStartAt(e.target.value)} style={{maxWidth:320,padding:12,borderRadius:10,border:'1px solid var(--qeixova-color-d6-d6-d6)',background:'var(--qeixova-color-f3-f3-f3)',color:'var(--qeixova-color-00-00-00)'}}/><small style={{color:'var(--qeixova-color-77-77-77)',fontWeight:500}}>Admin approval remains required. A future time keeps the campaign scheduled until launch.</small></label>
                 <CampaignPreview
                   title={title || selectedGoalInfo.titlePlaceholder}
@@ -2389,10 +2533,10 @@ export default function NewCampaignPage() {
                   assetPreviewUrl={assetPreviewUrl}
                   assetMimeType={assetMimeType}
                   contributorCount={contributorCount}
-                  duration={reach.duration}
+                  duration={campaignDuration}
                   totalCostQlt={pricing.totalQlt}
+                  isVideoCampaign={isVideoCampaign}
                   videoAllowanceQlt={videoAllowance?.allowanceQltPerContributor ?? 0}
-                  videoAllowanceNaira={videoAllowance?.allowanceNairaPerContributor ?? 0}
                   videoEstimatedTransferMb={videoAllowance?.estimatedTransferMb ?? 0}
                   videoSubtotalTransferMb={videoAllowance?.subtotalTransferMb ?? 0}
                   videoOverheadMb={videoAllowance?.overheadMb ?? 0}
@@ -2502,8 +2646,8 @@ function CampaignPreview({
   contributorCount,
   duration,
   totalCostQlt,
+  isVideoCampaign,
   videoAllowanceQlt,
-  videoAllowanceNaira,
   videoEstimatedTransferMb,
   videoSubtotalTransferMb,
   videoOverheadMb,
@@ -2542,8 +2686,8 @@ function CampaignPreview({
   contributorCount: number;
   duration: string;
   totalCostQlt: number;
+  isVideoCampaign: boolean;
   videoAllowanceQlt: number;
-  videoAllowanceNaira: number;
   videoEstimatedTransferMb: number;
   videoSubtotalTransferMb: number;
   videoOverheadMb: number;
@@ -2707,10 +2851,15 @@ function CampaignPreview({
           {showBudgetBreakdown && (
             <div id="preview-budget-breakdown" className="previewBudgetBreakdown" aria-label="Campaign budget breakdown">
               <div><span>Growth Partner rewards total</span><strong>{contributorRewardsQlt.toLocaleString()} QLT</strong></div>
-              {videoAllowanceQlt > 0 && <>
+              {isVideoCampaign && <>
                 <div><span>Base reward per Growth Partner</span><strong>{baseRewardPerContributorQlt.toLocaleString()} QLT</strong></div>
-                <div><span>Video data: one download + {videoPlatformCount} upload{videoPlatformCount === 1 ? "" : "s"} + 15% overhead ({videoSubtotalTransferMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} + {videoOverheadMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} = {videoEstimatedTransferMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} MB)</span><strong>{videoAllowanceQlt.toLocaleString()} QLT</strong></div>
-                <div><span>Total reward per Growth Partner</span><strong>{(baseRewardPerContributorQlt + videoAllowanceQlt).toLocaleString()} QLT</strong></div>
+                <div>
+                  <span>{videoAllowanceQlt > 0
+                    ? `Video data: one download + ${videoPlatformCount} upload${videoPlatformCount === 1 ? "" : "s"} + 15% overhead (${videoSubtotalTransferMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} + ${videoOverheadMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} = ${videoEstimatedTransferMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} MB)`
+                    : "Video data allowance: add and check the video link to calculate this cost"}</span>
+                  <strong>{videoAllowanceQlt > 0 ? `${videoAllowanceQlt.toLocaleString()} QLT` : "Not calculated"}</strong>
+                </div>
+                {videoAllowanceQlt > 0 && <div><span>Total reward per Growth Partner</span><strong>{(baseRewardPerContributorQlt + videoAllowanceQlt).toLocaleString()} QLT</strong></div>}
               </>}
               <div><span>Qeixova commission</span><strong>{qeixovaCommissionQlt.toLocaleString()} QLT</strong></div>
               <div><span>Verification fee</span><strong>{verificationFeeQlt.toLocaleString()} QLT</strong></div>
@@ -3558,6 +3707,17 @@ const pageStyles = `
     gap: 8px;
     cursor: pointer;
     font: inherit;
+  }
+
+  .bundleKindBadge {
+    width: fit-content;
+    border-radius: 999px;
+    padding: 4px 9px;
+    background: var(--qeixova-color-f2-ef-f0);
+    color: var(--qeixova-color-57-57-57) !important;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .08em;
   }
 
   .bundlePricingList {
@@ -4716,24 +4876,30 @@ const pageStyles = `
   }
 
   .previewBudgetBreakdown > div {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: start;
     gap: 12px;
   }
 
   .previewBudgetBreakdown span {
+    min-width: 0;
     color: var(--qeixova-color-57-57-57);
     font-size: 12px;
     font-weight: 850;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
   }
 
   .previewBudgetBreakdown strong {
+    max-width: 100%;
     color: var(--qeixova-color-0a-0a-0a);
     font-size: 13px;
     font-weight: 950;
     text-align: right;
-    white-space: nowrap;
+    line-height: 1.4;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .previewDots {

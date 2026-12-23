@@ -77,6 +77,15 @@ export async function POST(req: NextRequest) {
   } = await req.json();
   const submittedMetadata = campaign_metadata && typeof campaign_metadata === "object" ? campaign_metadata as Record<string, unknown> : {};
   const contentType = typeof submittedMetadata.contentType === "string" ? submittedMetadata.contentType : "";
+  const requestedDurationDays = typeof duration === "string" ? Number(duration.match(/^(\d+)\s+days?$/i)?.[1]) : Number.NaN;
+  const targetCount = Number(target_completion_count);
+  if (!Number.isInteger(requestedDurationDays) || requestedDurationDays < 1 || requestedDurationDays > 365) {
+    return NextResponse.json({ error: "Campaign duration must be between 1 and 365 days." }, { status: 400 });
+  }
+  if (!Number.isInteger(targetCount) || targetCount < 1 || targetCount > 100000) {
+    return NextResponse.json({ error: "Growth Partner target must be between 1 and 100,000 completions." }, { status: 400 });
+  }
+  const campaignDuration = `${requestedDurationDays} day${requestedDurationDays === 1 ? "" : "s"}`;
   const isTextPostCampaign = contentType.trim().toLowerCase() === "text post";
   const campaignText = typeof submittedMetadata.campaignText === "string" ? submittedMetadata.campaignText.trim() : "";
   if (isTextPostCampaign && (!campaignText || campaignText.length > 1200)) {
@@ -86,7 +95,12 @@ export async function POST(req: NextRequest) {
     typeof instructions === "string" ? instructions.trim() : "",
     isTextPostCampaign ? `Exact text to post: ${campaignText}` : "",
   ].filter(Boolean).join("\n\n");
-  const isVideoCampaign = /video|reel|short/i.test(contentType) && Boolean(String(task_link || submittedMetadata.contentLink || "").trim());
+  const isVideoFormatCampaign = /video|reel|short/i.test(contentType) || submittedMetadata.bundleId === "short-video";
+  const videoSourceUrl = String(task_link || submittedMetadata.contentLink || "").trim();
+  if (isVideoFormatCampaign && !videoSourceUrl) {
+    return NextResponse.json({ error: "Add a video link so Qeixova can estimate its size and include the data allowance." }, { status: 400 });
+  }
+  const isVideoCampaign = isVideoFormatCampaign && Boolean(videoSourceUrl);
   let dataAllowance: ReturnType<typeof estimateVideoDataAllowance> | null = null;
   if (isVideoCampaign) {
     const videoDataEstimate = submittedMetadata.videoDataEstimate && typeof submittedMetadata.videoDataEstimate === "object"
@@ -94,11 +108,11 @@ export async function POST(req: NextRequest) {
     const allowedActivities: VideoCampaignActivity[] = ["stream", "download", "download_upload", "share_link"];
     const activity = allowedActivities.includes(videoDataEstimate.activity as VideoCampaignActivity) ? videoDataEstimate.activity as VideoCampaignActivity : null;
     if (!activity) return NextResponse.json({ error: "Choose a valid video activity estimate before launching." }, { status: 400 });
-    const inspected = await inspectVideoUrl(String(task_link || submittedMetadata.contentLink || "").trim());
+    const inspected = await inspectVideoUrl(videoSourceUrl);
     let sourceBytes = inspected.status === "success" ? inspected.fileSizeBytes : null;
     let manualSizeBand: VideoManualSizeBand | null = null;
     if (sourceBytes === null) {
-      if (inspected.status !== "unsupported" && inspected.status !== "size_unavailable") return NextResponse.json({ error: "The video link is inaccessible or invalid. Make it publicly accessible and check it again." }, { status: 400 });
+      if (inspected.status !== "unsupported" && inspected.status !== "size_unavailable" && inspected.status !== "inaccessible") return NextResponse.json({ error: "The video link is invalid. Use a valid video link and check it again." }, { status: 400 });
       const candidate = videoDataEstimate.manualSizeBand;
       if (typeof candidate !== "string" || !(candidate in MANUAL_VIDEO_SIZE_BANDS)) return NextResponse.json({ error: "This video link does not expose its size. Choose a manual size estimate and check again." }, { status: 400 });
       manualSizeBand = candidate as VideoManualSizeBand;
@@ -109,6 +123,9 @@ export async function POST(req: NextRequest) {
       } else sourceBytes = MANUAL_VIDEO_SIZE_BANDS[manualSizeBand].estimatedBytes;
     }
     const dataConfig = await getCampaignDataConfig();
+    if (dataConfig.rateNairaPerMb <= 0) {
+      return NextResponse.json({ error: "Video data allowance pricing is not enabled. Ask an administrator to configure the per-MB rate before launching this campaign." }, { status: 400 });
+    }
     const selectedPlatformValues = Array.isArray(target_platforms) ? target_platforms : (Array.isArray(submittedMetadata.selectedPricingOptions) ? (submittedMetadata.selectedPricingOptions as Array<Record<string, unknown>>).map((option) => option?.platform) : []);
     const selectedPlatformCount = new Set(selectedPlatformValues
       .map((platform) => typeof platform === "string" ? platform.trim().toLowerCase() : "")
@@ -129,7 +146,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Title, category and a valid reward are required" }, { status: 400 });
   }
 
-  const targetCount = Math.max(0, Number(target_completion_count) || 0);
   const calculatedPricing = calculateMvpCampaignPricing({
     rewardPerContributorQlt: rewardAmount,
     contributorCount: targetCount,
@@ -185,7 +201,7 @@ export async function POST(req: NextRequest) {
     actions: cleanSteps,
     platforms: Array.isArray(target_platforms) ? target_platforms : [],
     proofType: resolvedVerification,
-    duration: duration || "5 min",
+    duration: campaignDuration,
     contributorCount: targetCount,
     rewardQlt: rewardAmount,
     totalCostQlt: resolvedBudget,
@@ -214,7 +230,7 @@ export async function POST(req: NextRequest) {
       campaign_status, campaign_goal, campaign_pricing, campaign_metadata
     ) VALUES (
       ${title.trim()}, ${category}, ${rewardAmount},
-      ${duration || "5 min"}, ${"📋"}, ${"#111111"},
+      ${campaignDuration}, ${"📋"}, ${"#111111"},
       ${resolvedInstructions}, ${cleanSteps}, ${proof_type || "screenshot"},
       ${proof_label || "Upload screenshot as proof"},
       ${screenshotLimit}, ${task_link || ""},

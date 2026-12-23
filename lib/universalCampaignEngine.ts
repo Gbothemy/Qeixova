@@ -178,10 +178,6 @@ export function toQlt(naira: number) {
   return Math.round(naira * QLT_PER_NAIRA);
 }
 
-function toNaira(qlt: number) {
-  return Math.round(qlt / QLT_PER_NAIRA);
-}
-
 function normalizeMissionCategory(category: string): MissionCategoryKey {
   const value = category.toLowerCase();
   if (value.includes("music")) return "music";
@@ -200,30 +196,37 @@ export function calculateMvpCampaignPricing(input: {
   rewardPerContributorQlt?: number;
   contributorCount: number;
 }): CampaignPricing {
-  const fromQlt = input.rewardPerContributorQlt ? toNaira(input.rewardPerContributorQlt) : 0;
-  const rewardPerContributorNaira = Math.max(MIN_REWARD_NAIRA, Math.round(input.rewardPerContributorNaira || fromQlt));
+  const requestedRewardQlt = input.rewardPerContributorQlt
+    ? Math.round(input.rewardPerContributorQlt)
+    : toQlt(Math.round(input.rewardPerContributorNaira || 0));
+  const rewardPerContributorQlt = Math.max(toQlt(MIN_REWARD_NAIRA), requestedRewardQlt);
+  const rewardPerContributorNaira = rewardPerContributorQlt / QLT_PER_NAIRA;
   const contributorCount = Math.max(0, Math.round(input.contributorCount));
-  const contributorRewardsNaira = rewardPerContributorNaira * contributorCount;
-  const commissionAmountNaira = Math.round(contributorRewardsNaira * QEIXOVA_COMMISSION_RATE);
-  const verificationAmountNaira = Math.round(contributorRewardsNaira * VERIFICATION_FEE_RATE);
-  const totalCostNaira = contributorRewardsNaira + commissionAmountNaira + verificationAmountNaira;
+  const contributorRewardsQlt = rewardPerContributorQlt * contributorCount;
+  const commissionAmountQlt = Math.round(contributorRewardsQlt * QEIXOVA_COMMISSION_RATE);
+  const verificationAmountQlt = Math.round(contributorRewardsQlt * VERIFICATION_FEE_RATE);
+  const totalCostQlt = contributorRewardsQlt + commissionAmountQlt + verificationAmountQlt;
+  const contributorRewardsNaira = contributorRewardsQlt / QLT_PER_NAIRA;
+  const commissionAmountNaira = commissionAmountQlt / QLT_PER_NAIRA;
+  const verificationAmountNaira = verificationAmountQlt / QLT_PER_NAIRA;
+  const totalCostNaira = totalCostQlt / QLT_PER_NAIRA;
 
   return {
     version: "mvp-naira-v1",
     qltPerNaira: QLT_PER_NAIRA,
     rewardPerContributorNaira,
-    rewardPerContributorQlt: toQlt(rewardPerContributorNaira),
+    rewardPerContributorQlt,
     contributorCount,
     contributorRewardsNaira,
-    contributorRewardsQlt: toQlt(contributorRewardsNaira),
+    contributorRewardsQlt,
     commissionRate: QEIXOVA_COMMISSION_RATE,
     commissionAmountNaira,
-    commissionAmountQlt: toQlt(commissionAmountNaira),
+    commissionAmountQlt,
     verificationRate: VERIFICATION_FEE_RATE,
     verificationAmountNaira,
-    verificationAmountQlt: toQlt(verificationAmountNaira),
+    verificationAmountQlt,
     totalCostNaira,
-    totalCostQlt: toQlt(totalCostNaira),
+    totalCostQlt,
   };
 }
 
