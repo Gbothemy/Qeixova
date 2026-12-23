@@ -30,13 +30,14 @@ Before deploying to production, configure these environment variables in Vercel 
 | `ADMIN_PASSWORD` | Yes | Admin login password |
 | `SETUP_SECRET` | Yes | Protects `/api/setup` in production |
 | `NEXT_PUBLIC_APP_URL` | Recommended | Absolute URL used in emails and redirects |
+| `GOOGLE_DRIVE_API_KEY` | Recommended for Google Drive campaigns | Server-side key for Google Drive API v3 file metadata lookup; restrict it to the Drive API |
 | `GMAIL_USER` | Optional | Gmail sender account |
 | `GMAIL_APP_PASSWORD` | Optional | Gmail app password |
 | `FLUTTERWAVE_SECRET_KEY` | Required for payments | Flutterwave server-side secret key (`FLWSECK...`) for wallet and Premium checkout |
 | `FLUTTERWAVE_WEBHOOK_SECRET_HASH` | Recommended | Verifies Flutterwave webhook signatures |
 | `FLUTTERWAVE_V3_API_BASE_URL` | Optional | Overrides the Flutterwave V3 API endpoint |
 
-Use `.env.example` as the safe template. Never commit real `.env`, `.env.local`, or `.env.production` secrets.
+Use `.env.example` as the safe template. For local development, store real values in the Git-ignored `.env.local` file in the project root; it now includes a blank entry for every variable in the template, and existing values are preserved. Put production values in Vercel Project Settings → Environment Variables. Never commit real `.env`, `.env.local`, or `.env.production` secrets.
 
 ### UI Maintenance Recommendation
 

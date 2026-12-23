@@ -15,5 +15,9 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null) as { url?: unknown } | null;
   if (typeof body?.url !== "string" || !body.url.trim()) return NextResponse.json({ error: "Enter a video link to inspect." }, { status: 400 });
   const metadata = await inspectVideoUrl(body.url);
-  return NextResponse.json({ metadata, pricingConfig: await getCampaignDataConfig() }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({
+    metadata,
+    pricingConfig: await getCampaignDataConfig(),
+    googleDriveMetadataConfigured: Boolean(process.env.GOOGLE_DRIVE_API_KEY?.trim()),
+  }, { headers: { "Cache-Control": "no-store" } });
 }

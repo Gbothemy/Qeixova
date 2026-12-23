@@ -19,6 +19,7 @@ type Metadata = {
   sourceProvider: string;
   detectionMethod: "metadata" | "range" | null;
   accessibilityStatus: "accessible" | "inaccessible" | "unknown";
+  googleDriveMetadataConfigured?: boolean;
   status: "success" | "size_unavailable" | "inaccessible" | "unsupported" | "invalid_content";
 };
 
@@ -38,11 +39,13 @@ const activityLabels: Record<VideoCampaignActivity, string> = {
   share_link: "Share an existing link only",
 };
 
-function messageFor(status: Metadata["status"]) {
+function messageFor(metadata: Metadata) {
+  const { status } = metadata;
   if (status === "inaccessible") return "We couldn’t access this link to check its video size. The provider may block automated checks, require sign-in, or the link may be unavailable. Try a direct downloadable video link or check its sharing settings.";
   if (status === "invalid_content") return "The link does not appear to point to a supported video file.";
   if (status === "unsupported") return "We couldn’t inspect this link automatically. You can provide an approximate video size.";
-  if (status === "size_unavailable") return "The video is accessible, but its size was not exposed. You can provide an approximate size.";
+  if (status === "size_unavailable" && metadata.sourceProvider === "google_drive" && !metadata.googleDriveMetadataConfigured) return "Google Drive returned a viewer page instead of the file size. Configure a Google Drive API key for automatic size lookup, or enter an approximate size below.";
+  if (status === "size_unavailable") return "The link responded, but did not expose its video size. You can provide an approximate size or use a direct download link.";
   return "Video size detected.";
 }
 
@@ -110,7 +113,7 @@ export default function VideoLinkInspector({
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Video metadata could not be checked.");
       setPricingConfig(data.pricingConfig as CampaignDataConfig);
-      setMetadata(data.metadata as Metadata);
+      setMetadata({ ...(data.metadata as Metadata), googleDriveMetadataConfigured: data.googleDriveMetadataConfigured === true });
     } catch (error) {
       setRequestError(error instanceof Error ? error.message : "Video metadata could not be checked.");
     } finally {
@@ -129,7 +132,7 @@ export default function VideoLinkInspector({
       </div>
       {requestError && <p className="videoInspectError" role="alert">{requestError}</p>}
       {metadata && <p className={`videoInspectStatus ${metadata.status === "success" ? "success" : metadata.status === "inaccessible" || metadata.status === "invalid_content" ? "error" : "notice"}`} role="status">
-        {messageFor(metadata.status)}{metadata.status === "success" && metadata.fileSizeMb !== null ? ` ${metadata.fileSizeMb.toLocaleString()} MB · ${providerLabel} · ${metadata.detectionMethod === "range" ? "range metadata" : "file metadata"}.` : ""}
+        {messageFor(metadata)}{metadata.status === "success" && metadata.fileSizeMb !== null ? ` ${metadata.fileSizeMb.toLocaleString()} MB · ${providerLabel} · ${metadata.detectionMethod === "range" ? "range metadata" : "file metadata"}.` : ""}
       </p>}
       {manualFallbackAllowed && <label className="videoManualSize">
         Approximate file size (manual)

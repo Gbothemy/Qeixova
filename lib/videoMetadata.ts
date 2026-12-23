@@ -44,10 +44,64 @@ function normalizeProviderUrl(input: URL, provider: VideoProvider): URL {
   if (provider === "google_drive") {
     const id = url.pathname.match(/\/file\/d\/([^/]+)/)?.[1] || url.searchParams.get("id");
     if (id && /^[a-zA-Z0-9_-]{8,200}$/.test(id)) {
-      return new URL(`https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`);
+      const downloadUrl = new URL(`https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`);
+      const resourceKey = url.searchParams.get("resourcekey") || url.searchParams.get("resourceKey");
+      if (resourceKey && resourceKey.length <= 256) downloadUrl.searchParams.set("resourcekey", resourceKey);
+      return downloadUrl;
     }
   }
   return url;
+}
+
+function googleDriveFileId(url: URL): string | null {
+  const id = url.pathname.match(/\/file\/d\/([^/]+)/)?.[1] || url.searchParams.get("id");
+  return id && /^[a-zA-Z0-9_-]{8,200}$/.test(id) ? id : null;
+}
+
+async function inspectGoogleDriveApi(url: URL, fileId: string): Promise<VideoMetadata | null> {
+  const apiKey = process.env.GOOGLE_DRIVE_API_KEY?.trim();
+  if (!apiKey) return null;
+
+  const endpoint = new URL(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}`);
+  endpoint.searchParams.set("fields", "id,name,mimeType,size,resourceKey");
+  endpoint.searchParams.set("supportsAllDrives", "true");
+  const resourceKey = url.searchParams.get("resourcekey") || url.searchParams.get("resourceKey");
+  const headers: Record<string, string> = { Accept: "application/json", "x-goog-api-key": apiKey };
+  if (resourceKey && resourceKey.length <= 256) headers["X-Goog-Drive-Resource-Keys"] = `${fileId}/${resourceKey}`;
+
+  try {
+    const response = await fetch(endpoint, {
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!response.ok) return null;
+    const file = await response.json() as { name?: unknown; mimeType?: unknown; size?: unknown };
+    const mimeType = typeof file.mimeType === "string" ? file.mimeType.toLowerCase() : null;
+    const name = typeof file.name === "string" ? file.name : "";
+    const extension = name.match(/\.([a-z0-9]{2,8})$/i)?.[1]?.toLowerCase() ?? null;
+    const isVideo = Boolean(mimeType?.startsWith("video/") || (extension && VIDEO_EXTENSIONS.has(extension)));
+    if (!isVideo) {
+      return { contentType: null, fileSizeBytes: null, fileSizeMb: null, fileSizeDetected: false, fileExtension: extension, mimeType, sourceProvider: "google_drive", detectionMethod: "metadata", accessibilityStatus: "accessible", status: "invalid_content" };
+    }
+
+    const parsedSize = typeof file.size === "string" || typeof file.size === "number" ? Number(file.size) : NaN;
+    if (!Number.isSafeInteger(parsedSize) || parsedSize <= 0) return null;
+    return {
+      contentType: "video",
+      fileSizeBytes: parsedSize,
+      fileSizeMb: Math.round((parsedSize / 1_000_000) * 100) / 100,
+      fileSizeDetected: true,
+      fileExtension: extension,
+      mimeType,
+      sourceProvider: "google_drive",
+      detectionMethod: "metadata",
+      accessibilityStatus: "accessible",
+      status: "success",
+    };
+  } catch {
+    return null;
+  }
 }
 
 function isPublicIpv4(address: string): boolean {
@@ -138,6 +192,13 @@ export async function inspectVideoUrl(input: string): Promise<VideoMetadata> {
     return { contentType: null, fileSizeBytes: null, fileSizeMb: null, fileSizeDetected: false, fileExtension: null, mimeType: null, sourceProvider: "direct_http", detectionMethod: null, accessibilityStatus: "unknown", status: "unsupported" };
   }
   const provider = providerFor(url.hostname);
+  if (provider === "google_drive") {
+    const fileId = googleDriveFileId(url);
+    if (fileId) {
+      const driveMetadata = await inspectGoogleDriveApi(url, fileId);
+      if (driveMetadata) return driveMetadata;
+    }
+  }
   url = normalizeProviderUrl(url, provider);
   try {
     let response = await requestFollowingRedirects(url, "HEAD");
@@ -168,7 +229,8 @@ export async function inspectVideoUrl(input: string): Promise<VideoMetadata> {
 
     const mimeType = String(response.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase() || null;
     if (mimeType === "text/html" || mimeType === "application/xhtml+xml") {
-      return { contentType: null, fileSizeBytes: null, fileSizeMb: null, fileSizeDetected: false, fileExtension: null, mimeType, sourceProvider: provider, detectionMethod: null, accessibilityStatus: "inaccessible", status: "inaccessible" };
+      const drivePageWithoutMetadata = provider === "google_drive";
+      return { contentType: null, fileSizeBytes: null, fileSizeMb: null, fileSizeDetected: false, fileExtension: null, mimeType, sourceProvider: provider, detectionMethod: null, accessibilityStatus: drivePageWithoutMetadata ? "unknown" : "inaccessible", status: drivePageWithoutMetadata ? "size_unavailable" : "inaccessible" };
     }
     const extension = getExtension(url, String(response.headers["content-disposition"] ?? ""));
     const isVideo = Boolean(mimeType?.startsWith("video/") || (extension && (!mimeType || mimeType === "application/octet-stream")));
