@@ -115,6 +115,7 @@ export default function VideoLinkInspector({
   }
 
   const manualFallbackAllowed = metadata?.status === "unsupported" || metadata?.status === "size_unavailable" || metadata?.status === "inaccessible";
+  const awaitingPlatformSelection = activity === "download_upload" && platformCount < 1;
   const providerLabel = metadata?.sourceProvider.replaceAll("_", " ") ?? "";
 
   return (
@@ -137,7 +138,11 @@ export default function VideoLinkInspector({
         <small>Manual values are estimates. A range midpoint is used for pricing and is stored separately from detected file size.</small>
       </label>}
       {(metadata?.status === "success" || (manualFallbackAllowed && estimatedSourceBytes > 0)) && <>
-        {allowance && <div className="videoEstimateSummary">
+        {allowance && awaitingPlatformSelection && <div className="videoEstimateSummary">
+          <span><strong>{(estimatedSourceBytes / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB</strong> video size {metadata.status === "success" ? "detected" : "estimated manually"}</span>
+          <small>Select at least one platform to calculate the final data allowance. The estimate will include one download and one upload for each selected platform, plus overhead.</small>
+        </div>}
+        {allowance && !awaitingPlatformSelection && <div className="videoEstimateSummary">
           <span><strong>{(estimatedSourceBytes / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB</strong> source {metadata.status === "success" ? "size detected" : "estimated manually"}</span>
           {activity === "download_upload" && <span><strong>{allowance.subtotalTransferMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} MB</strong> subtotal · one download + {allowance.platformCount} platform upload{allowance.platformCount === 1 ? "" : "s"}</span>}
           <span><strong>{allowance.overheadMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} MB</strong> {allowance.overheadPct}% overhead · <strong>{allowance.estimatedTransferMb.toLocaleString(undefined, { maximumFractionDigits: 1 })} MB</strong> total per Growth Partner</span>
