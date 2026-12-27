@@ -40,6 +40,10 @@ const ACCOUNT_REQUESTS: Record<AccountType, string[]> = {
   ],
 };
 
+const CACHEABLE_API_PATHS = new Set(
+  Object.values(ACCOUNT_REQUESTS).flat().map((path) => new URL(path, "http://qeixova.local").pathname),
+);
+
 const REQUIRED_BEFORE_ENTRY: Record<AccountType, string[]> = {
   contributor: ["/api/auth/me", "/api/contributor/creator?tab=for-you", "/api/wallet", "/api/tasks"],
   business: ["/api/business/me", "/api/business/dashboard", "/api/business/creator?tab=for-you"],
@@ -118,7 +122,16 @@ export function installAccountApiCache() {
       const cached = readCached(request.key);
       if (cached) return new Response(cached.body, { status: cached.status, headers: { "Content-Type": "application/json; charset=utf-8" } });
     }
-    return networkFetch(input, init);
+    const response = await networkFetch(input, init);
+    if (request?.method === "GET" && response.ok && response.headers.get("content-type")?.includes("application/json")) {
+      const pathname = request.key.split("?", 1)[0];
+      if (CACHEABLE_API_PATHS.has(pathname)) {
+        void response.clone().text().then((body) => {
+          writeCached(request.key, { expiresAt: Date.now() + TTL_MS, status: response.status, body });
+        }).catch(() => {});
+      }
+    }
+    return response;
   };
 }
 
