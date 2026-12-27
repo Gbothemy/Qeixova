@@ -5,6 +5,74 @@ let messagingSchemaReady: Promise<void> | null = null;
 
 export function ensureCreatorSchema() {
   if (!creatorSchemaReady) creatorSchemaReady = (async () => {
+  // Runtime DDL is expensive on serverless Postgres. Most deployments already
+  // have the creator schema, so verify its required shape in one catalog round
+  // trip before running the full compatibility migration below.
+  const schemaState = await sql`
+    WITH required_columns(table_name, column_name) AS (
+      SELECT split_part(item, '.', 1), split_part(item, '.', 2)
+      FROM unnest(ARRAY[
+        'creator_posts.id', 'creator_posts.user_id', 'creator_posts.business_id', 'creator_posts.body', 'creator_posts.media_url', 'creator_posts.media_type', 'creator_posts.created_at', 'creator_posts.updated_at',
+        'creator_post_likes.post_id', 'creator_post_likes.user_id', 'creator_post_likes.business_id',
+        'creator_post_comments.id', 'creator_post_comments.post_id', 'creator_post_comments.user_id', 'creator_post_comments.business_id', 'creator_post_comments.body', 'creator_post_comments.created_at',
+        'creator_post_reposts.post_id', 'creator_post_reposts.user_id', 'creator_post_reposts.business_id',
+        'creator_post_views.post_id', 'creator_post_views.viewer_id', 'creator_post_views.business_id',
+        'creator_post_bookmarks.post_id', 'creator_post_bookmarks.user_id', 'creator_post_bookmarks.business_id',
+        'creator_follows.follower_id', 'creator_follows.creator_id',
+        'creator_post_comments.post_id', 'creator_comment_reactions.comment_id', 'creator_comment_reactions.user_id', 'creator_comment_reactions.business_id',
+        'creator_muted_users.user_id', 'creator_muted_users.muted_user_id',
+        'creator_business_follows.business_id', 'creator_business_follows.creator_id',
+        'creator_business_followers.business_id', 'creator_business_followers.follower_id',
+        'creator_business_muted_users.business_id', 'creator_business_muted_users.muted_user_id',
+        'users.bio', 'users.avatar_url', 'users.website', 'users.location', 'users.occupation',
+        'businesses.id', 'businesses.name', 'contributor_premium_subscriptions.user_id', 'contributor_premium_subscriptions.business_id', 'contributor_premium_subscriptions.status', 'contributor_premium_subscriptions.starts_at', 'contributor_premium_subscriptions.ends_at', 'contributor_premium_subscriptions.is_permanent'
+      ]) AS item
+    )
+    SELECT NOT EXISTS (
+      SELECT 1 FROM required_columns r
+      WHERE NOT EXISTS (
+        SELECT 1 FROM information_schema.columns c
+        WHERE c.table_schema = current_schema()
+          AND c.table_name = r.table_name
+          AND c.column_name = r.column_name
+      )
+    ) AND NOT EXISTS (
+      SELECT 1 FROM pg_indexes
+      WHERE schemaname = current_schema()
+        AND indexname IN (
+          'creator_post_likes_post_idx',
+          'creator_post_reposts_post_idx',
+          'creator_post_views_post_idx'
+        )
+        AND indexdef NOT LIKE '%(post_id)%'
+    ) AND (
+      SELECT COUNT(*) FROM pg_indexes
+      WHERE schemaname = current_schema()
+        AND indexname IN (
+          'creator_post_likes_post_idx',
+          'creator_post_reposts_post_idx',
+          'creator_post_views_post_idx'
+        )
+    ) = 3 AND NOT EXISTS (
+      SELECT 1 FROM (VALUES
+        ('creator_posts', 'creator_posts_one_author_check'),
+        ('creator_posts', 'creator_posts_body_or_media_check'),
+        ('creator_post_likes', 'creator_post_likes_actor_check'),
+        ('creator_post_views', 'creator_post_views_actor_check'),
+        ('creator_post_reposts', 'creator_post_reposts_actor_check'),
+        ('creator_post_bookmarks', 'creator_post_bookmarks_actor_check'),
+        ('creator_post_comments', 'creator_post_comments_actor_check'),
+        ('creator_comment_reactions', 'creator_comment_reactions_actor_check')
+      ) AS required_constraints(table_name, constraint_name)
+      WHERE NOT EXISTS (
+        SELECT 1 FROM pg_constraint pc
+        JOIN pg_class c ON c.oid = pc.conrelid
+        WHERE c.relname = required_constraints.table_name
+          AND pc.conname = required_constraints.constraint_name
+      )
+    ) AS ready
+  `;
+  if (schemaState[0]?.ready) return;
   const creatorSchemaQueries = [];
   creatorSchemaQueries.push(sql`
     CREATE TABLE IF NOT EXISTS creator_posts (
@@ -57,6 +125,7 @@ export function ensureCreatorSchema() {
   creatorSchemaQueries.push(sql`CREATE UNIQUE INDEX IF NOT EXISTS creator_post_likes_user_unique ON creator_post_likes(post_id, user_id) WHERE user_id IS NOT NULL`);
   creatorSchemaQueries.push(sql`ALTER TABLE creator_post_likes ADD COLUMN IF NOT EXISTS business_id INTEGER REFERENCES businesses(id) ON DELETE CASCADE`);
   creatorSchemaQueries.push(sql`CREATE UNIQUE INDEX IF NOT EXISTS creator_post_likes_business_unique ON creator_post_likes(post_id, business_id) WHERE business_id IS NOT NULL`);
+  creatorSchemaQueries.push(sql`CREATE INDEX IF NOT EXISTS creator_post_likes_post_idx ON creator_post_likes(post_id)`);
   creatorSchemaQueries.push(sql`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='creator_post_likes_actor_check' AND conrelid='creator_post_likes'::regclass) THEN ALTER TABLE creator_post_likes ADD CONSTRAINT creator_post_likes_actor_check CHECK ((user_id IS NOT NULL AND business_id IS NULL) OR (user_id IS NULL AND business_id IS NOT NULL)); END IF; END $$`);
   creatorSchemaQueries.push(sql`
     CREATE TABLE IF NOT EXISTS creator_post_views (
@@ -71,6 +140,7 @@ export function ensureCreatorSchema() {
   creatorSchemaQueries.push(sql`ALTER TABLE creator_post_views ADD COLUMN IF NOT EXISTS business_id INTEGER REFERENCES businesses(id) ON DELETE CASCADE`);
   creatorSchemaQueries.push(sql`CREATE UNIQUE INDEX IF NOT EXISTS creator_post_views_user_unique ON creator_post_views(post_id, viewer_id) WHERE viewer_id IS NOT NULL`);
   creatorSchemaQueries.push(sql`CREATE UNIQUE INDEX IF NOT EXISTS creator_post_views_business_unique ON creator_post_views(post_id, business_id) WHERE business_id IS NOT NULL`);
+  creatorSchemaQueries.push(sql`CREATE INDEX IF NOT EXISTS creator_post_views_post_idx ON creator_post_views(post_id)`);
   creatorSchemaQueries.push(sql`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='creator_post_views_actor_check' AND conrelid='creator_post_views'::regclass) THEN ALTER TABLE creator_post_views ADD CONSTRAINT creator_post_views_actor_check CHECK ((viewer_id IS NOT NULL AND business_id IS NULL) OR (viewer_id IS NULL AND business_id IS NOT NULL)); END IF; END $$`);
   creatorSchemaQueries.push(sql`
     CREATE TABLE IF NOT EXISTS creator_follows (
@@ -122,6 +192,7 @@ export function ensureCreatorSchema() {
   creatorSchemaQueries.push(sql`CREATE UNIQUE INDEX IF NOT EXISTS creator_post_reposts_user_unique ON creator_post_reposts(post_id, user_id) WHERE user_id IS NOT NULL`);
   creatorSchemaQueries.push(sql`ALTER TABLE creator_post_reposts ADD COLUMN IF NOT EXISTS business_id INTEGER REFERENCES businesses(id) ON DELETE CASCADE`);
   creatorSchemaQueries.push(sql`CREATE UNIQUE INDEX IF NOT EXISTS creator_post_reposts_business_unique ON creator_post_reposts(post_id, business_id) WHERE business_id IS NOT NULL`);
+  creatorSchemaQueries.push(sql`CREATE INDEX IF NOT EXISTS creator_post_reposts_post_idx ON creator_post_reposts(post_id)`);
   creatorSchemaQueries.push(sql`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='creator_post_reposts_actor_check' AND conrelid='creator_post_reposts'::regclass) THEN ALTER TABLE creator_post_reposts ADD CONSTRAINT creator_post_reposts_actor_check CHECK ((user_id IS NOT NULL AND business_id IS NULL) OR (user_id IS NULL AND business_id IS NOT NULL)); END IF; END $$`);
   creatorSchemaQueries.push(sql`
     CREATE TABLE IF NOT EXISTS creator_post_bookmarks (

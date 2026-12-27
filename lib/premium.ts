@@ -8,6 +8,12 @@ let businessPremiumSchemaReady: Promise<void> | null = null;
 export async function ensurePremiumSubscriptionTable() {
   if (!premiumSubscriptionSchemaReady) {
     premiumSubscriptionSchemaReady = (async () => {
+  const schemaState = await sql`
+    SELECT to_regclass('contributor_premium_subscriptions') IS NOT NULL
+      AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'contributor_premium_subscriptions' AND column_name = 'business_id')
+      AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'contributor_premium_subscriptions' AND column_name = 'is_permanent') AS ready
+  `;
+  if (schemaState[0]?.ready) return;
   await sql.transaction([sql`CREATE TABLE IF NOT EXISTS contributor_premium_subscriptions (
     id BIGSERIAL PRIMARY KEY,
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
