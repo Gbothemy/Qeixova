@@ -38,8 +38,25 @@ export async function getBusinessSessionIdentity(): Promise<BusinessJWTPayload |
 export async function isBusinessSessionActive(payload: BusinessJWTPayload): Promise<boolean> {
   if (payload.sessionId) {
     await ensureBusinessSecurityTables();
-    const rows = await sql`UPDATE business_sessions SET last_seen_at=NOW() WHERE id=${payload.sessionId} AND business_id=${payload.businessId} AND revoked_at IS NULL RETURNING id`;
-    return rows.length > 0;
+    const rows = await sql`
+      WITH refreshed AS (
+        UPDATE business_sessions
+        SET last_seen_at = NOW()
+        WHERE id = ${payload.sessionId}
+          AND business_id = ${payload.businessId}
+          AND revoked_at IS NULL
+          AND COALESCE(last_seen_at, '-infinity'::timestamptz) < NOW() - INTERVAL '1 minute'
+        RETURNING id
+      )
+      SELECT EXISTS (SELECT 1 FROM refreshed)
+        OR EXISTS (
+          SELECT 1 FROM business_sessions
+          WHERE id = ${payload.sessionId}
+            AND business_id = ${payload.businessId}
+            AND revoked_at IS NULL
+        ) AS active
+    `;
+    return Boolean(rows[0]?.active);
   }
   return true;
 }

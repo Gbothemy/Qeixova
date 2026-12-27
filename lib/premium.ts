@@ -8,7 +8,7 @@ let businessPremiumSchemaReady: Promise<void> | null = null;
 export async function ensurePremiumSubscriptionTable() {
   if (!premiumSubscriptionSchemaReady) {
     premiumSubscriptionSchemaReady = (async () => {
-  await sql`CREATE TABLE IF NOT EXISTS contributor_premium_subscriptions (
+  await sql.transaction([sql`CREATE TABLE IF NOT EXISTS contributor_premium_subscriptions (
     id BIGSERIAL PRIMARY KEY,
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     reference TEXT NOT NULL UNIQUE,
@@ -20,11 +20,11 @@ export async function ensurePremiumSubscriptionTable() {
     provider_transaction_id TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`;
-  await sql`ALTER TABLE contributor_premium_subscriptions ADD COLUMN IF NOT EXISTS is_permanent BOOLEAN NOT NULL DEFAULT FALSE`;
-  await sql`ALTER TABLE contributor_premium_subscriptions ALTER COLUMN user_id DROP NOT NULL`;
-  await sql`ALTER TABLE contributor_premium_subscriptions ADD COLUMN IF NOT EXISTS business_id INTEGER REFERENCES businesses(id) ON DELETE CASCADE`;
-  await sql`CREATE INDEX IF NOT EXISTS contributor_premium_active_idx ON contributor_premium_subscriptions(user_id, ends_at DESC) WHERE status = 'active'`;
+  )`,
+  sql`ALTER TABLE contributor_premium_subscriptions ADD COLUMN IF NOT EXISTS is_permanent BOOLEAN NOT NULL DEFAULT FALSE`,
+  sql`ALTER TABLE contributor_premium_subscriptions ALTER COLUMN user_id DROP NOT NULL`,
+  sql`ALTER TABLE contributor_premium_subscriptions ADD COLUMN IF NOT EXISTS business_id INTEGER REFERENCES businesses(id) ON DELETE CASCADE`,
+  sql`CREATE INDEX IF NOT EXISTS contributor_premium_active_idx ON contributor_premium_subscriptions(user_id, ends_at DESC) WHERE status = 'active'`]);
     })().catch((error) => {
       premiumSubscriptionSchemaReady = null;
       throw error;
@@ -37,12 +37,12 @@ export function ensureBusinessPremiumSchema() {
   if (!businessPremiumSchemaReady) {
     businessPremiumSchemaReady = (async () => {
       await ensurePremiumSubscriptionTable();
-      await sql`DO $$ BEGIN
+      await sql.transaction([sql`DO $$ BEGIN
         IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributor_premium_one_owner_check' AND conrelid = 'contributor_premium_subscriptions'::regclass) THEN
           ALTER TABLE contributor_premium_subscriptions ADD CONSTRAINT contributor_premium_one_owner_check CHECK ((user_id IS NOT NULL AND business_id IS NULL) OR (user_id IS NULL AND business_id IS NOT NULL));
         END IF;
-      END $$`;
-      await sql`CREATE INDEX IF NOT EXISTS contributor_premium_business_active_idx ON contributor_premium_subscriptions(business_id, ends_at DESC) WHERE status = 'active' AND business_id IS NOT NULL`;
+      END $$`,
+      sql`CREATE INDEX IF NOT EXISTS contributor_premium_business_active_idx ON contributor_premium_subscriptions(business_id, ends_at DESC) WHERE status = 'active' AND business_id IS NOT NULL`]);
     })().catch((error) => {
       businessPremiumSchemaReady = null;
       throw error;
