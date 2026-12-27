@@ -26,8 +26,7 @@ export async function GET(request: NextRequest) {
     const feedTab = ["following", "popular", "saved", "businesses", "contributors"].includes(requestedTab || "") ? requestedTab! : "for-you";
     const offsetValue = Number(request.nextUrl.searchParams.get("offset") || 0);
     const offset = Number.isSafeInteger(offsetValue) ? Math.max(0, Math.min(offsetValue, 100_000)) : 0;
-    const [posts, premium] = await Promise.all([
-      sql`SELECT p.id, p.user_id, p.business_id, p.body, p.media_url, p.media_type, p.created_at, p.updated_at,
+    const postsPromise = sql`SELECT p.id, p.user_id, p.business_id, p.body, p.media_url, p.media_type, p.created_at, p.updated_at,
           COALESCE(u.full_name, b.name) AS author_name, u.avatar_url AS author_avatar_url,
           (p.business_id IS NOT NULL) AS is_business,
           (EXISTS(SELECT 1 FROM contributor_premium_subscriptions ps WHERE ps.user_id = p.user_id AND ps.business_id IS NULL AND ps.status = 'active' AND ps.starts_at <= NOW() AND (ps.is_permanent = TRUE OR ps.ends_at > NOW()))
@@ -48,10 +47,10 @@ export async function GET(request: NextRequest) {
           AND (${feedTab} <> 'businesses' OR p.business_id IS NOT NULL)
           AND (${feedTab} <> 'contributors' OR p.user_id IS NOT NULL)
           AND (p.user_id IS NULL OR NOT EXISTS(SELECT 1 FROM creator_business_muted_users m WHERE m.business_id = ${session.businessId} AND m.muted_user_id = p.user_id))
-        ORDER BY CASE WHEN ${feedTab} = 'popular' THEN (SELECT COUNT(*) FROM creator_post_likes l WHERE l.post_id = p.id) * 2 + (SELECT COUNT(*) FROM creator_post_views v WHERE v.post_id = p.id) END DESC NULLS LAST, p.created_at DESC LIMIT 30 OFFSET ${offset}`,
-      sql`SELECT ends_at, is_permanent FROM contributor_premium_subscriptions WHERE business_id = ${session.businessId} AND status = 'active' AND starts_at <= NOW() AND (is_permanent = TRUE OR ends_at > NOW()) ORDER BY ends_at DESC LIMIT 1`,
-    ]);
-    const summary = await sql`SELECT COUNT(*)::int AS post_count, COALESCE(SUM((SELECT COUNT(*) FROM creator_post_views v WHERE v.post_id = p.id)), 0)::int AS view_count, COALESCE(SUM((SELECT COUNT(*) FROM creator_post_likes l WHERE l.post_id = p.id)), 0)::int AS like_count, (SELECT COUNT(*)::int FROM creator_business_follows f WHERE f.business_id = ${session.businessId}) AS following_count FROM creator_posts p WHERE p.business_id = ${session.businessId}`;
+        ORDER BY CASE WHEN ${feedTab} = 'popular' THEN (SELECT COUNT(*) FROM creator_post_likes l WHERE l.post_id = p.id) * 2 + (SELECT COUNT(*) FROM creator_post_views v WHERE v.post_id = p.id) END DESC NULLS LAST, p.created_at DESC LIMIT 30 OFFSET ${offset}`;
+    const premiumPromise = sql`SELECT ends_at, is_permanent FROM contributor_premium_subscriptions WHERE business_id = ${session.businessId} AND status = 'active' AND starts_at <= NOW() AND (is_permanent = TRUE OR ends_at > NOW()) ORDER BY ends_at DESC LIMIT 1`;
+    const summaryPromise = sql`SELECT COUNT(*)::int AS post_count, COALESCE(SUM((SELECT COUNT(*) FROM creator_post_views v WHERE v.post_id = p.id)), 0)::int AS view_count, COALESCE(SUM((SELECT COUNT(*) FROM creator_post_likes l WHERE l.post_id = p.id)), 0)::int AS like_count, (SELECT COUNT(*)::int FROM creator_business_follows f WHERE f.business_id = ${session.businessId}) AS following_count FROM creator_posts p WHERE p.business_id = ${session.businessId}`;
+    const [posts, premium, summary] = await Promise.all([postsPromise, premiumPromise, summaryPromise]);
     return NextResponse.json({ business: { id: session.businessId, name: session.name || "Business" }, posts: posts.map((post) => ({ ...post, id: Number(post.id), user_id: post.user_id === null ? null : Number(post.user_id), business_id: post.business_id === null ? null : Number(post.business_id), is_business: Boolean(post.is_business), is_own: Boolean(post.is_own), is_premium: Boolean(post.is_premium), edited: new Date(post.updated_at).getTime() > new Date(post.created_at).getTime() + 1000, like_count: Number(post.like_count), view_count: Number(post.view_count), comment_count: Number(post.comment_count), repost_count: Number(post.repost_count), liked: Boolean(post.liked), reposted: Boolean(post.reposted), bookmarked: Boolean(post.bookmarked), followed: Boolean(post.followed) })), premium: { active: Boolean(premium[0]), endsAt: premium[0]?.ends_at ?? null, permanent: Boolean(premium[0]?.is_permanent) }, summary: { post_count: Number(summary[0]?.post_count ?? 0), view_count: Number(summary[0]?.view_count ?? 0), like_count: Number(summary[0]?.like_count ?? 0), following_count: Number(summary[0]?.following_count ?? 0) }, hasMore: posts.length === 30 });
   } catch (error) {
     console.error("Business Creator feed failed:", error);

@@ -19,8 +19,7 @@ export async function GET(request: NextRequest) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
-    await ensureCreatorSchema();
-    await ensurePremiumSubscriptionTable();
+    await Promise.all([ensureCreatorSchema(), ensurePremiumSubscriptionTable()]);
     const requestedPostId = Number(request.nextUrl.searchParams.get("postId"));
     if (Number.isSafeInteger(requestedPostId) && requestedPostId > 0) {
       const comments = await sql`
@@ -49,8 +48,7 @@ export async function GET(request: NextRequest) {
     const offset = Number.isSafeInteger(offsetValue) ? Math.max(0, Math.min(offsetValue, 100_000)) : 0;
     const requestedTab = request.nextUrl.searchParams.get("tab");
     const feedTab = requestedTab === "following" || requestedTab === "popular" || requestedTab === "saved" ? requestedTab : "for-you";
-    await ensurePremiumSubscriptionTable();
-    const posts = await sql`
+    const postsPromise = sql`
       SELECT p.id, p.user_id, p.business_id, p.body, p.media_url, p.media_type, p.created_at, p.updated_at, COALESCE(u.full_name, bu.name) AS author_name, u.avatar_url AS author_avatar_url,
         EXISTS(SELECT 1 FROM contributor_premium_subscriptions ps
           WHERE ps.user_id = p.user_id AND ps.status = 'active'
@@ -90,14 +88,15 @@ export async function GET(request: NextRequest) {
         p.created_at DESC
       LIMIT 30 OFFSET ${offset}
     `;
-    const summary = await sql`
+    const summaryPromise = sql`
       SELECT COUNT(*)::int AS post_count,
         COALESCE(SUM((SELECT COUNT(*) FROM creator_post_views v WHERE v.post_id = p.id)), 0)::int AS view_count,
         COALESCE(SUM((SELECT COUNT(*) FROM creator_post_likes l WHERE l.post_id = p.id)), 0)::int AS like_count,
         ((SELECT COUNT(*)::int FROM creator_follows f WHERE f.follower_id = ${session.userId}) + (SELECT COUNT(*)::int FROM creator_business_followers f WHERE f.follower_id = ${session.userId})) AS following_count
       FROM creator_posts p WHERE p.user_id = ${session.userId}
     `;
-    const premiumAccess = await sql`SELECT 1 FROM contributor_premium_subscriptions WHERE user_id = ${session.userId} AND status = 'active' AND starts_at <= NOW() AND (is_permanent = TRUE OR ends_at > NOW()) LIMIT 1`;
+    const premiumAccessPromise = sql`SELECT 1 FROM contributor_premium_subscriptions WHERE user_id = ${session.userId} AND status = 'active' AND starts_at <= NOW() AND (is_permanent = TRUE OR ends_at > NOW()) LIMIT 1`;
+    const [posts, summary, premiumAccess] = await Promise.all([postsPromise, summaryPromise, premiumAccessPromise]);
     return NextResponse.json({
       posts: posts.map((post) => ({
         ...post,

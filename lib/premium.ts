@@ -3,6 +3,7 @@ import { sql } from "@/lib/db";
 export const PREMIUM_MONTHLY_PRICE_NAIRA = 5700;
 
 let premiumSubscriptionSchemaReady: Promise<void> | null = null;
+let businessPremiumSchemaReady: Promise<void> | null = null;
 
 export async function ensurePremiumSubscriptionTable() {
   if (!premiumSubscriptionSchemaReady) {
@@ -32,14 +33,22 @@ export async function ensurePremiumSubscriptionTable() {
   await premiumSubscriptionSchemaReady;
 }
 
-export async function ensureBusinessPremiumSchema() {
-  await ensurePremiumSubscriptionTable();
-  await sql`DO $$ BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributor_premium_one_owner_check' AND conrelid = 'contributor_premium_subscriptions'::regclass) THEN
-      ALTER TABLE contributor_premium_subscriptions ADD CONSTRAINT contributor_premium_one_owner_check CHECK ((user_id IS NOT NULL AND business_id IS NULL) OR (user_id IS NULL AND business_id IS NOT NULL));
-    END IF;
-  END $$`;
-  await sql`CREATE INDEX IF NOT EXISTS contributor_premium_business_active_idx ON contributor_premium_subscriptions(business_id, ends_at DESC) WHERE status = 'active' AND business_id IS NOT NULL`;
+export function ensureBusinessPremiumSchema() {
+  if (!businessPremiumSchemaReady) {
+    businessPremiumSchemaReady = (async () => {
+      await ensurePremiumSubscriptionTable();
+      await sql`DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributor_premium_one_owner_check' AND conrelid = 'contributor_premium_subscriptions'::regclass) THEN
+          ALTER TABLE contributor_premium_subscriptions ADD CONSTRAINT contributor_premium_one_owner_check CHECK ((user_id IS NOT NULL AND business_id IS NULL) OR (user_id IS NULL AND business_id IS NOT NULL));
+        END IF;
+      END $$`;
+      await sql`CREATE INDEX IF NOT EXISTS contributor_premium_business_active_idx ON contributor_premium_subscriptions(business_id, ends_at DESC) WHERE status = 'active' AND business_id IS NOT NULL`;
+    })().catch((error) => {
+      businessPremiumSchemaReady = null;
+      throw error;
+    });
+  }
+  return businessPremiumSchemaReady;
 }
 
 export async function hasActivePremium(userId: number) {
