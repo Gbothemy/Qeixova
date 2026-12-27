@@ -12,6 +12,7 @@ import { createContributorNotification } from "@/lib/contributorNotifications";
 import { displayLevel } from "@/lib/levels";
 import { getBusinessPlatformRewardQlt } from "@/lib/campaignPlatformPricing";
 import { expireElapsedMissions } from "@/lib/missionExpiry";
+import { platformFeatureEnabled } from "@/lib/adminPlatform";
 import { AWARENESS_MISSION_KEY, ensureAwarenessMission, hasApprovedAwarenessMission } from "@/lib/awarenessMission";
 
 function getAllowedMissionTypes(features: unknown) {
@@ -210,6 +211,9 @@ export async function POST(req: NextRequest) {
     if (taskRows.length === 0) return NextResponse.json({ error: "Mission not found or no longer active." }, { status: 404 });
 
     const task = taskRows[0];
+    if (!await platformFeatureEnabled("community") && `${task.category ?? ""} ${task.campaign_goal ?? ""} ${task.campaign_metadata?.bundleId ?? ""}`.toLowerCase().includes("community")) {
+      return NextResponse.json({ error: "Community missions are temporarily unavailable." }, { status: 503 });
+    }
     const isWelcomeMission = task.mission_key === AWARENESS_MISSION_KEY;
 
     // ── Anti-fraud: trust score ───────────────────────────────────────────

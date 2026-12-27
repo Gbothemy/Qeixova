@@ -43,7 +43,14 @@ export async function GET(req: NextRequest) {
     ]);
     return NextResponse.json({actor,admins,sessions,loginHistory});
   }
-  if(section==="privacy") return NextResponse.json({actor,privacy:await sql`SELECT * FROM privacy_requests ORDER BY requested_at DESC LIMIT 30`});
+  if(section==="privacy") {
+    const [privacy, retention] = await Promise.all([
+      sql`SELECT * FROM privacy_requests ORDER BY requested_at DESC LIMIT 30`,
+      sql`SELECT value FROM platform_settings WHERE key='data_retention_days'`,
+    ]);
+    const retentionValue = retention[0]?.value as { days?: number } | undefined;
+    return NextResponse.json({actor,privacy,retentionDays:Number(retentionValue?.days)||365});
+  }
   if(section==="controls") return NextResponse.json({actor,settings:await sql`SELECT key,value,updated_at FROM platform_settings ORDER BY key`});
   if(["bulk","backups","exports"].includes(section)) return NextResponse.json({actor});
 
@@ -144,11 +151,24 @@ export async function POST(req: NextRequest) {
     await resolveCampaignDispute({ disputeId:Number(body.id), resolution:String(body.resolution) as "approve"|"reject"|"partial_reward"|"needs_correction", note:String(body.note??"") });
   } else if (action === "privacy_update") {
     if (!canAdmin(actor,"privacy.manage") && actor.role!=="super_admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    await sql`UPDATE privacy_requests SET status=${String(body.status)},notes=${String(body.notes??"")},completed_at=CASE WHEN ${String(body.status)}='completed' THEN NOW() ELSE NULL END WHERE id=${Number(body.id)}`;
+    const id = Number(body.id);
+    const status = String(body.status ?? "");
+    const resolutionNote = String(body.resolutionNote ?? "").trim();
+    if (!Number.isInteger(id) || id <= 0 || !["processing", "completed"].includes(status)) return NextResponse.json({ error: "Choose a valid privacy request and status." }, { status: 400 });
+    if (status === "completed" && resolutionNote.length < 10) return NextResponse.json({ error: "Record what access, export, anonymization, or deletion work was completed (at least 10 characters)." }, { status: 400 });
+    const updated = await sql`UPDATE privacy_requests SET status=${status},resolution_note=CASE WHEN ${status}='completed' THEN ${resolutionNote} ELSE NULL END,completed_by=CASE WHEN ${status}='completed' THEN ${actor.id} ELSE NULL END,completed_at=CASE WHEN ${status}='completed' THEN NOW() ELSE NULL END WHERE id=${id} AND status<>'completed' RETURNING id`;
+    if (!updated.length) return NextResponse.json({ error: "Privacy request not found or already completed." }, { status: 409 });
+    await logAdminAction({action:status === "completed" ? "privacy_request.fulfilled" : "privacy_request.processing",entityType:"privacy_request",entityId:id,after:{status,resolutionNote:status === "completed" ? resolutionNote : null}},actor);
   } else if (action === "privacy_create") {
     if (!canAdmin(actor,"privacy.manage") && actor.role!=="super_admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    if(!["user","business"].includes(body.accountType)||!["access","export","anonymize","delete"].includes(body.requestType)||!Number.isFinite(Number(body.accountId))) return NextResponse.json({error:"Valid account, ID, and request type are required"},{status:400});
-    await sql`INSERT INTO privacy_requests(account_type,account_id,request_type,notes) VALUES (${String(body.accountType)},${Number(body.accountId)},${String(body.requestType)},${String(body.notes??"")})`;
+    const accountType=String(body.accountType??""),accountId=Number(body.accountId),requestType=String(body.requestType??"");
+    if(!["user","business"].includes(accountType)||!["access","export","anonymize","delete"].includes(requestType)||!Number.isInteger(accountId)||accountId<=0) return NextResponse.json({error:"Valid account, ID, and request type are required"},{status:400});
+    const account=accountType==="user"
+      ? await sql`SELECT id FROM users WHERE id=${accountId} LIMIT 1`
+      : await sql`SELECT id FROM businesses WHERE id=${accountId} LIMIT 1`;
+    if(!account.length) return NextResponse.json({error:"The selected account was not found."},{status:404});
+    const created=await sql`INSERT INTO privacy_requests(account_type,account_id,request_type,notes) VALUES (${accountType},${accountId},${requestType},${String(body.notes??"")}) RETURNING id`;
+    await logAdminAction({action:"privacy_request.created",entityType:"privacy_request",entityId:created[0]?.id,after:{accountType,accountId,requestType}},actor);
   } else if (action === "save_retention") {
     if (actor.role!=="super_admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const days = Math.max(30,Math.min(3650,Number(body.days)||365));

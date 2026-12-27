@@ -3,14 +3,12 @@ import { getBusinessSession } from "@/lib/businessAuth";
 import { sql } from "@/lib/db";
 import { ensureBusinessWalletTables, makeFundingReference } from "@/lib/businessWallet";
 import { initializeFlutterwavePayment, qltToFlutterwaveNaira } from "@/lib/flutterwave";
-import { expireElapsedMissions } from "@/lib/missionExpiry";
 
 export async function GET() {
   const session = await getBusinessSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   await ensureBusinessWalletTables();
-  await expireElapsedMissions();
 
   const [businessRows, transactions, reservedRows, spentRows] = await Promise.all([
     sql`SELECT balance FROM businesses WHERE id = ${session.businessId}`,

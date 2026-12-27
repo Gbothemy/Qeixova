@@ -45,12 +45,16 @@ function mapAuthUser(data: AuthUserData): AuthUser | null {
   };
 }
 
-export function useAuth(redirectIfUnauth = true) {
+export function useAuth(redirectIfUnauth = true, enabled = true) {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
     const cachedUser = mapAuthUser(getCachedAuthMe()?.data?.user);
     if (cachedUser) {
       setUser(cachedUser);
@@ -76,7 +80,7 @@ export function useAuth(redirectIfUnauth = true) {
       })
       .catch(() => { if (redirectIfUnauth) router.push("/login"); })
       .finally(() => setLoading(false));
-  }, [router, redirectIfUnauth]);
+  }, [router, redirectIfUnauth, enabled]);
 
   useEffect(() => {
     const updateAvatar = (event: Event) => {

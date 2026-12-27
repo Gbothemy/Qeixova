@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { clearAuthMeCache } from "@/lib/clientAuth";
+import { warmAccountData } from "@/lib/accountApiCache";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -45,19 +46,24 @@ export default function LoginPage() {
       password: form.password.replace(/[\u200B-\u200D\uFEFF]/g, ""),
     };
 
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json().catch(() => ({}));
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
 
-    if (res.ok) {
-      clearAuthMeCache();
-      router.push("/creator");
+      if (res.ok) {
+        clearAuthMeCache();
+        await warmAccountData("contributor");
+        router.replace("/creator");
+      } else setError(data.error || "Login failed. Please try again.");
+    } catch {
+      setError("Could not connect to Qeixova. Check your connection and try again.");
+    } finally {
+      setLoading(false);
     }
-    else setError(data.error || "Login failed. Please try again.");
-    setLoading(false);
   };
 
   return (
@@ -109,7 +115,7 @@ export default function LoginPage() {
             </label>
 
             <button type="submit" disabled={loading} className="submitButton">
-              {loading ? <><span className="spinner" />Signing in...</> : "Sign in"}
+              {loading ? <><span className="spinner" />Preparing Creator space...</> : "Sign in"}
             </button>
           </form>
 

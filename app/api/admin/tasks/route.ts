@@ -13,13 +13,11 @@ import { checkAdminAuth } from "@/lib/adminAuth";
 import { getAdminContext, logAdminAction } from "@/lib/adminPlatform";
 import { createBusinessNotification } from "@/lib/businessNotifications";
 import { canonicalizeInterests } from "@/lib/interestTaxonomy";
-import { activateMissionExpiryByTask, calculateMissionExpiry, expireElapsedMissions } from "@/lib/missionExpiry";
+import { activateMissionExpiryByTask, calculateMissionExpiry } from "@/lib/missionExpiry";
 
 export async function GET(req: NextRequest) {
   try {
     if (!await checkAdminAuth(req,"campaigns.read")) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS qlt_bonus INTEGER NOT NULL DEFAULT 0`;
-    await expireElapsedMissions();
     const tasks = await sql`
     SELECT
       t.*,

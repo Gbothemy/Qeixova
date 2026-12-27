@@ -4,14 +4,13 @@ import { canAdmin, getAdminContext, logAdminAction } from "@/lib/adminPlatform";
 import { sql } from "@/lib/db";
 import { ensureUniversalCampaignTables, refundUnusedCampaignBudget, transitionCampaignStatus } from "@/lib/universalCampaignEngine";
 import { createBusinessNotification } from "@/lib/businessNotifications";
-import { activateMissionExpiryByTask, expireElapsedMissions } from "@/lib/missionExpiry";
+import { activateMissionExpiryByTask } from "@/lib/missionExpiry";
 
 export async function GET(req: NextRequest) {
   if (!await checkAdminAuth(req,"campaigns.read")) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
     const actor=await getAdminContext();
     await ensureUniversalCampaignTables();
-    await expireElapsedMissions();
 
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status") || "";

@@ -5,12 +5,13 @@ import Link from "next/link";
 import { useAuth } from "@/lib/useAuth";
 import PremiumBadge from "@/components/PremiumBadge";
 
-type Conversation = { id: number; other_id: number; other_name: string; other_avatar_url: string | null; other_is_premium?: boolean; last_message: string | null; last_message_at: string | null; unread_count: number; request_status: "pending" | "accepted"; initiated_by: number };
-type Person = { id: number; full_name: string; avatar_url: string | null; is_premium?: boolean };
+type Conversation = { id: number; other_id: number; other_name: string; other_avatar_url: string | null; other_is_premium?: boolean; other_is_business?: boolean; kind?: "contributor" | "cross"; last_message: string | null; last_message_at: string | null; unread_count: number; request_status: "pending" | "accepted"; initiated_by: number };
+type Person = { id: number; full_name: string; avatar_url: string | null; is_premium?: boolean; is_business?: boolean };
 type Message = { id: number; sender_id: number; body: string; attachment_url?: string | null; attachment_type?: "image" | "video" | "pdf" | "audio" | null; attachment_name?: string | null; reply_to_id?: number | null; reply_body?: string | null; reply_sender_id?: number | null; reply_attachment_type?: "image" | "video" | "pdf" | "audio" | null; reply_attachment_url?: string | null; reactions?: { emoji: string; count: number; reacted: boolean }[]; created_at: string; edited_at?: string | null; read_at: string | null };
 
 async function readJson(response: Response) { return response.json().catch(() => ({})); }
 function initials(name: string) { return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "Q"; }
+function profileHref(id: number) { return id < 0 ? `/business/profile/${Math.abs(id)}` : `/profile/${id}`; }
 function shortTime(value: string | null) {
   if (!value) return "Start a conversation";
   const date = new Date(value);
@@ -63,7 +64,8 @@ function VoiceNotePlayer({ src, avatarUrl, avatarLabel }: { src: string; avatarU
     <span className="voiceNoteAvatar" aria-hidden="true">{avatarUrl ? <img src={avatarUrl} alt="" /> : initials(avatarLabel || "Q")}</span>
   </div>;
 }
-function PushNotificationsControl() {
+function PushNotificationsControl({ accountType }: { accountType: "contributor" | "business" }) {
+  const pushApi = accountType === "business" ? "/api/creator-chat/push-subscriptions" : "/api/contributor/push-subscriptions";
   const [state, setState] = useState<"loading" | "off" | "on" | "busy" | "unsupported">("loading");
   const [note, setNote] = useState("");
   useEffect(() => {
@@ -73,19 +75,19 @@ function PushNotificationsControl() {
       return;
     }
     void (async () => {
-      const response = await fetch("/api/contributor/push-subscriptions", { cache: "no-store" }).catch(() => null);
+      const response = await fetch(pushApi, { cache: "no-store" }).catch(() => null);
       const config = response?.ok ? await readJson(response) : {};
       if (!active) return;
       if (!config.configured) { setState("unsupported"); setNote("Push alerts need VAPID keys configured on the server."); return; }
       const registration = await navigator.serviceWorker.getRegistration("/");
       const subscription = await registration?.pushManager.getSubscription();
       if (subscription) {
-        const saved = await fetch("/api/contributor/push-subscriptions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscription: subscription.toJSON() }) }).catch(() => null);
+        const saved = await fetch(pushApi, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscription: subscription.toJSON() }) }).catch(() => null);
         if (active) setState(saved?.ok ? "on" : "off");
       } else setState("off");
     })().catch(() => { if (active) { setState("off"); setNote("Push alerts could not be checked."); } });
     return () => { active = false; };
-  }, []);
+  }, [pushApi]);
   const toggle = async () => {
     if (state === "busy" || state === "loading" || state === "unsupported") return;
     setState("busy");
@@ -94,7 +96,7 @@ function PushNotificationsControl() {
       const registration = await navigator.serviceWorker.getRegistration("/") || await navigator.serviceWorker.register("/sw.js", { scope: "/" });
       const current = await registration.pushManager.getSubscription();
       if (current) {
-        const removed = await fetch("/api/contributor/push-subscriptions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "unsubscribe", endpoint: current.endpoint }) });
+        const removed = await fetch(pushApi, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "unsubscribe", endpoint: current.endpoint }) });
         if (!removed.ok) throw new Error("This device could not be removed from alerts.");
         await current.unsubscribe();
         setState("off");
@@ -104,14 +106,14 @@ function PushNotificationsControl() {
       if (Notification.permission === "denied") throw new Error("Notifications are blocked in this browser’s site settings.");
       const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
       if (permission !== "granted") throw new Error("Allow notifications in your browser to receive message alerts.");
-      const configResponse = await fetch("/api/contributor/push-subscriptions", { cache: "no-store" });
+      const configResponse = await fetch(pushApi, { cache: "no-store" });
       const config = await readJson(configResponse);
       if (!configResponse.ok || !config.publicKey) throw new Error(config.error || "Push alerts need VAPID keys configured on the server.");
       const padding = "=".repeat((4 - (config.publicKey.length % 4)) % 4);
       const decoded = atob((config.publicKey + padding).replace(/-/g, "+").replace(/_/g, "/"));
       const applicationServerKey = Uint8Array.from(decoded, (character) => character.charCodeAt(0)).buffer;
       const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
-      const saved = await fetch("/api/contributor/push-subscriptions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscription: subscription.toJSON() }) });
+      const saved = await fetch(pushApi, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscription: subscription.toJSON() }) });
       const savedData = await readJson(saved);
       if (!saved.ok) { await subscription.unsubscribe(); throw new Error(savedData.error || "This device could not be registered for alerts."); }
       setState("on");
@@ -177,15 +179,19 @@ const MORE_REACTIONS = ["😀", "😄", "😊", "😍", "😘", "😎", "🤔", 
 const CHAT_THEMES = ["blue", "mint", "violet", "rose", "sunset"] as const;
 type ChatTheme = (typeof CHAT_THEMES)[number];
 
-export default function ContributorMessages() {
-  const { user } = useAuth();
+export default function ContributorMessages({ accountType = "contributor" }: { accountType?: "contributor" | "business" }) {
+  const isBusinessAccount = accountType === "business";
+  const { user } = useAuth(!isBusinessAccount, !isBusinessAccount);
+  const [businessActorId, setBusinessActorId] = useState<number | null>(null);
+  const viewerId = isBusinessAccount ? -(businessActorId || 0) : (user?.id || 0);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [requests, setRequests] = useState<Conversation[]>([]);
   const [inboxView, setInboxView] = useState<"chats" | "requests">("chats");
   const [people, setPeople] = useState<Person[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
+  const [selectedKind, setSelectedKind] = useState<"contributor" | "cross">(isBusinessAccount ? "cross" : "contributor");
   const [messages, setMessages] = useState<Message[]>([]);
-  const [other, setOther] = useState<{ id: number; name: string; avatarUrl: string | null; isPremium: boolean; requestStatus: "pending" | "accepted"; initiatedBy: number; bio: string | null; location: string | null; occupation: string | null; website: string | null; startedAt: string | null } | null>(null);
+  const [other, setOther] = useState<{ id: number; name: string; avatarUrl: string | null; isPremium: boolean; isBusiness?: boolean; requestStatus: "pending" | "accepted"; initiatedBy: number; bio: string | null; location: string | null; occupation: string | null; website: string | null; startedAt: string | null } | null>(null);
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState("");
   const [showPeople, setShowPeople] = useState(false);
@@ -229,7 +235,10 @@ export default function ContributorMessages() {
   const lastAutoScrollMessageIdRef = useRef<number | null>(null);
   const handledDeepLink = useRef(false);
   const selectedRef = useRef<number | null>(null);
+  const selectedKindRef = useRef<"contributor" | "cross">(isBusinessAccount ? "cross" : "contributor");
   useEffect(() => { selectedRef.current = selected; }, [selected]);
+  useEffect(() => { selectedKindRef.current = selectedKind; }, [selectedKind]);
+  const currentChatApi = selectedKind === "cross" ? "/api/creator-chat" : "/api/contributor/messages";
   const clearRecordingClock = useCallback(() => {
     if (recordingTimerRef.current !== null) window.clearInterval(recordingTimerRef.current);
     recordingTimerRef.current = null;
@@ -321,7 +330,7 @@ export default function ContributorMessages() {
   const addMessageReaction = async (messageId: number, emoji: string) => {
     setReactionMenuMessageId(null);
     setShowMoreReactions(false);
-    const response = await fetch("/api/contributor/messages", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "react", messageId, emoji }) }).catch(() => null);
+    const response = await fetch(currentChatApi, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "react", conversationId: selected, messageId, emoji }) }).catch(() => null);
     const data = response ? await readJson(response) : {};
     if (!response?.ok) { setError(data.error || "That reaction could not be saved."); return; }
     setMessages((current) => current.map((message) => message.id === messageId ? { ...message, reactions: data.reactions || [] } : message));
@@ -331,7 +340,7 @@ export default function ContributorMessages() {
     setReactionMenuPlacement(position.vertical); setReactionMenuAlignment(position.horizontal); setReactionMenuMessageId(messageId); setShowMoreReactions(false);
   };
   const clearReactionPressTimer = () => { if (reactionPressTimerRef.current !== null) window.clearTimeout(reactionPressTimerRef.current); reactionPressTimerRef.current = null; };
-  const selectChatTheme = (theme: ChatTheme) => { setChatTheme(theme); if (selected) { try { window.localStorage.setItem(`qeixova-chat-theme:${selected}`, theme); } catch {} } };
+  const selectChatTheme = (theme: ChatTheme) => { setChatTheme(theme); if (selected) { try { window.localStorage.setItem(`qeixova-chat-theme:${selectedKind}:${selected}`, theme); } catch {} } };
 
   useEffect(() => {
     if (!showThreadMenu) { setShowMenuThemes(false); return; }
@@ -346,49 +355,68 @@ export default function ContributorMessages() {
     return () => { document.removeEventListener("pointerdown", closeMenu); document.removeEventListener("keydown", closeOnEscape); };
   }, [showThreadMenu]);
 
+  useEffect(() => {
+    if (!isBusinessAccount) return;
+    let active = true;
+    void fetch("/api/business/me", { cache: "no-store" }).then(async (response) => {
+      if (response.status === 401) { window.location.replace("/business/login"); return; }
+      const data = await readJson(response);
+      if (!response.ok) throw new Error(data.error || "Business account could not load.");
+      if (active) setBusinessActorId(Number(data.business?.id) || null);
+    }).catch(() => { if (active) { setError("Business account could not load. Please sign in again."); setLoading(false); } });
+    return () => { active = false; };
+  }, [isBusinessAccount]);
+
   const loadInbox = useCallback(async () => {
-    const response = await fetch("/api/contributor/messages", { cache: "no-store" }).catch(() => null);
-    if (!response) { setError("Messages could not connect. Check your connection and try again."); setLoading(false); return; }
-    const data = await readJson(response);
-    if (!response.ok) { setError(data.error || "Messages could not load."); setLoading(false); return; }
-    setConversations(Array.isArray(data.conversations) ? data.conversations : []);
-    setRequests(Array.isArray(data.requests) ? data.requests : []);
-    setPeople(Array.isArray(data.people) ? data.people : []);
+    const legacyPromise = isBusinessAccount ? Promise.resolve(null) : fetch("/api/contributor/messages", { cache: "no-store" }).catch(() => null);
+    const crossPromise = fetch("/api/creator-chat", { cache: "no-store" }).catch(() => null);
+    const [legacyResponse, crossResponse] = await Promise.all([legacyPromise, crossPromise]);
+    const legacyData = legacyResponse ? await readJson(legacyResponse) : {};
+    const crossData = crossResponse ? await readJson(crossResponse) : {};
+    if ((!isBusinessAccount && !legacyResponse) || !crossResponse) { setError("Messages could not connect. Check your connection and try again."); setLoading(false); return; }
+    if ((!isBusinessAccount && !legacyResponse?.ok) || !crossResponse.ok) { setError((!isBusinessAccount && legacyData.error) || crossData.error || "Messages could not load."); setLoading(false); return; }
+    const combined = [...(isBusinessAccount ? [] : (Array.isArray(legacyData.conversations) ? legacyData.conversations : [])), ...(Array.isArray(crossData.conversations) ? crossData.conversations : [])] as Conversation[];
+    const combinedRequests = isBusinessAccount ? [] : (Array.isArray(legacyData.requests) ? legacyData.requests : []) as Conversation[];
+    setConversations(combined);
+    setRequests(combinedRequests);
+    setPeople([...(isBusinessAccount ? [] : (Array.isArray(legacyData.people) ? legacyData.people : [])), ...(Array.isArray(crossData.people) ? crossData.people : [])]);
     const activeConversationId = selectedRef.current;
-    if (activeConversationId && ![...(Array.isArray(data.conversations) ? data.conversations : []), ...(Array.isArray(data.requests) ? data.requests : [])].some((conversation: Conversation) => Number(conversation.id) === activeConversationId)) {
+    const activeKind = selectedKindRef.current;
+    if (activeConversationId && ![...combined, ...combinedRequests].some((conversation) => Number(conversation.id) === activeConversationId && (conversation.kind === "cross" ? "cross" : "contributor") === activeKind)) {
       setSelected(null); setOther(null); setMessages([]);
     }
     setError(""); setLoading(false);
-  }, []);
+  }, [isBusinessAccount]);
 
-  const loadThread = useCallback(async (conversationId: number, showLoader = false) => {
+  const loadThread = useCallback(async (conversationId: number, kind: "contributor" | "cross", showLoader = false) => {
     if (showLoader) setThreadLoading(true);
-    const response = await fetch(`/api/contributor/messages?conversationId=${conversationId}`, { cache: "no-store" }).catch(() => null);
+    const response = await fetch(kind === "cross" ? `/api/creator-chat?conversationId=${conversationId}` : `/api/contributor/messages?conversationId=${conversationId}`, { cache: "no-store" }).catch(() => null);
     const data = response ? await readJson(response) : {};
     if (!response?.ok || !data.conversation) {
       setError(data.error || "This conversation could not be loaded. Your chat list is ready below.");
       setThreadLoading(false);
-      if (selectedRef.current === conversationId) { setSelected(null); setOther(null); setMessages([]); }
+      if (selectedRef.current === conversationId && selectedKindRef.current === kind) { setSelected(null); setOther(null); setMessages([]); }
       return;
     }
     messagesConversationIdRef.current = conversationId;
     setMessages(Array.isArray(data.messages) ? data.messages : []);
-    setOther(data.conversation ? { id: Number(data.conversation.other_id), name: data.conversation.other_name, avatarUrl: data.conversation.other_avatar_url ?? null, isPremium: Boolean(data.conversation.other_is_premium), requestStatus: data.conversation.request_status, initiatedBy: Number(data.conversation.initiated_by), bio: data.conversation.other_bio ?? null, location: data.conversation.other_location ?? null, occupation: data.conversation.other_occupation ?? null, website: data.conversation.other_website ?? null, startedAt: data.conversation.conversation_created_at ?? null } : null);
+    setOther(data.conversation ? { id: Number(data.conversation.other_id), name: data.conversation.other_name, avatarUrl: data.conversation.other_avatar_url ?? null, isPremium: Boolean(data.conversation.other_is_premium), isBusiness: Boolean(data.conversation.other_is_business), requestStatus: data.conversation.request_status, initiatedBy: Number(data.conversation.initiated_by), bio: data.conversation.other_bio ?? null, location: data.conversation.other_location ?? null, occupation: data.conversation.other_occupation ?? null, website: data.conversation.other_website ?? null, startedAt: data.conversation.conversation_created_at ?? null } : null);
     setThreadLoading(false);
-    setConversations((current) => current.map((conversation) => conversation.id === conversationId ? { ...conversation, unread_count: 0 } : conversation));
+    setConversations((current) => current.map((conversation) => conversation.id === conversationId && (conversation.kind === "cross" ? "cross" : "contributor") === kind ? { ...conversation, unread_count: 0 } : conversation));
   }, []);
 
-  const startConversationById = useCallback(async (recipientId: number, sourcePostId?: number) => {
+  const startConversationById = useCallback(async (recipientId: number, sourcePostId?: number, crossAccount = isBusinessAccount) => {
     setError("");
-    const response = await fetch("/api/contributor/messages", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "start", recipientId, sourcePostId }) }).catch(() => null);
+    const response = await fetch(crossAccount ? "/api/creator-chat" : "/api/contributor/messages", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "start", recipientId, sourcePostId }) }).catch(() => null);
     const data = response ? await readJson(response) : {};
     if (!response?.ok) { setError(data.error || "Could not start that conversation."); return; }
     setShowPeople(false); setSearch("");
     await loadInbox();
+    setSelectedKind(crossAccount ? "cross" : "contributor");
     setSelected(Number(data.conversationId));
-    setInboxView(data.requestStatus === "pending" ? "chats" : "chats");
-  }, [loadInbox]);
-  useEffect(() => { if (user) void loadInbox(); }, [user, loadInbox]);
+    setInboxView("chats");
+  }, [isBusinessAccount, loadInbox]);
+  useEffect(() => { if ((isBusinessAccount && businessActorId) || (!isBusinessAccount && user)) void loadInbox(); }, [businessActorId, isBusinessAccount, user, loadInbox]);
   useEffect(() => {
     if (reactionMenuMessageId === null) return;
     const dismissOutsidePicker = (event: PointerEvent) => {
@@ -400,38 +428,40 @@ export default function ContributorMessages() {
     return () => document.removeEventListener("pointerdown", dismissOutsidePicker);
   }, [reactionMenuMessageId]);
   useEffect(() => {
-    if (!user || loading || handledDeepLink.current) return;
+    if ((isBusinessAccount ? !businessActorId : !user) || loading || handledDeepLink.current) return;
     const params = new URLSearchParams(window.location.search);
     const conversationId = Number(params.get("conversation"));
     if (Number.isSafeInteger(conversationId) && conversationId > 0) {
       handledDeepLink.current = true;
+      setSelectedKind(isBusinessAccount ? "cross" : params.get("kind") === "cross" ? "cross" : "contributor");
       setSelected(conversationId);
       return;
     }
-    const recipientId = Number(params.get("to"));
+    const crossAccount = isBusinessAccount || params.has("businessId");
+    const recipientId = Number(params.get(isBusinessAccount ? "to" : params.has("businessId") ? "businessId" : "to"));
     if (!Number.isSafeInteger(recipientId) || recipientId <= 0) return;
     handledDeepLink.current = true;
     const sourcePostId = Number(params.get("post"));
-    void startConversationById(recipientId, Number.isSafeInteger(sourcePostId) && sourcePostId > 0 ? sourcePostId : undefined);
-  }, [user, loading, startConversationById]);
+    void startConversationById(recipientId, Number.isSafeInteger(sourcePostId) && sourcePostId > 0 ? sourcePostId : undefined, crossAccount);
+  }, [businessActorId, isBusinessAccount, user, loading, startConversationById]);
   useEffect(() => {
     if (!selected) return;
-    void loadThread(selected, true);
-  }, [selected, loadThread]);
+    void loadThread(selected, selectedKind, true);
+  }, [selected, selectedKind, loadThread]);
   useEffect(() => {
     const timer = window.setInterval(() => {
-      if (!user) return;
-      if (selectedRef.current) void loadThread(selectedRef.current);
+      if (isBusinessAccount ? !businessActorId : !user) return;
+      if (selectedRef.current) void loadThread(selectedRef.current, selectedKindRef.current);
     }, 6000);
-    const inboxTimer = window.setInterval(() => { if (user) void loadInbox(); }, 30000);
+    const inboxTimer = window.setInterval(() => { if (isBusinessAccount ? businessActorId : user) void loadInbox(); }, 30000);
     return () => { window.clearInterval(timer); window.clearInterval(inboxTimer); };
-  }, [user, loadInbox, loadThread]);
+  }, [businessActorId, isBusinessAccount, user, loadInbox, loadThread]);
   useEffect(() => { stickToLatestRef.current = true; lastAutoScrollMessageIdRef.current = null; setShowDetails(false); setShowMessageSearch(false); setMessageSearch(""); setEditingMessageId(null); setReplyTarget(null); setAttachment(null); setRecordingVoiceNote(false); setVoiceNotePaused(false); setRecordingElapsedMs(0); if (attachmentInputRef.current) attachmentInputRef.current.value = ""; if (recorderRef.current && recorderRef.current.state !== "inactive") { discardRecordingRef.current = true; stopVoiceNoteRecording(); } }, [selected, stopVoiceNoteRecording]);
   useEffect(() => () => {
     if (recorderRef.current && recorderRef.current.state !== "inactive") { discardRecordingRef.current = true; recorderRef.current.stop(); }
     clearRecordingClock();
   }, [clearRecordingClock]);
-  useEffect(() => { if (!selected) return; try { const saved = window.localStorage.getItem(`qeixova-chat-theme:${selected}`); setChatTheme(CHAT_THEMES.includes(saved as ChatTheme) ? saved as ChatTheme : "blue"); } catch { setChatTheme("blue"); } }, [selected]);
+  useEffect(() => { if (!selected) return; try { const saved = window.localStorage.getItem(`qeixova-chat-theme:${selectedKind}:${selected}`); setChatTheme(CHAT_THEMES.includes(saved as ChatTheme) ? saved as ChatTheme : "blue"); } catch { setChatTheme("blue"); } }, [selected, selectedKind]);
   useEffect(() => {
     if (!selected || messagesConversationIdRef.current !== selected) return;
     const latestMessage = messages[messages.length - 1];
@@ -452,7 +482,7 @@ export default function ContributorMessages() {
   }, [people, search, conversations]);
 
   const startConversation = async (person: Person) => {
-    await startConversationById(person.id);
+    await startConversationById(person.id, undefined, isBusinessAccount || Boolean(person.is_business));
   };
 
   const sendMessage = async (event: FormEvent) => {
@@ -460,7 +490,7 @@ export default function ContributorMessages() {
     const body = draft.trim();
     if (!selected || (!body && !attachment) || sending) return;
     setSending(true); setError("");
-    const response = await fetch("/api/contributor/messages", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "send", conversationId: selected, body, ...(replyTarget ? { replyToId: replyTarget.id } : {}), ...(attachment ? { attachmentUrl: attachment.dataUrl, attachmentType: attachment.type, attachmentName: attachment.name } : {}) }) }).catch(() => null);
+    const response = await fetch(currentChatApi, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "send", conversationId: selected, body, ...(replyTarget ? { replyToId: replyTarget.id } : {}), ...(attachment ? { attachmentUrl: attachment.dataUrl, attachmentType: attachment.type, attachmentName: attachment.name } : {}) }) }).catch(() => null);
     const data = response ? await readJson(response) : {};
     setSending(false);
     if (!response?.ok) { setError(data.error || "Your message could not be sent. Try again."); return; }
@@ -501,7 +531,7 @@ export default function ContributorMessages() {
     if (!oldMessage) return;
     setMessageActionBusy(messageId);
     if (action === "delete") setMessages((current) => current.filter((message) => message.id !== messageId));
-    const response = await fetch("/api/contributor/messages", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, messageId, body }) }).catch(() => null);
+    const response = await fetch(currentChatApi, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, conversationId: selected, messageId, body }) }).catch(() => null);
     const data = response ? await readJson(response) : {};
     if (!response?.ok) {
       if (action === "delete") setMessages((current) => [...current, oldMessage].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()));
@@ -518,25 +548,34 @@ export default function ContributorMessages() {
   const respondToRequest = async (action: "accept" | "ignore" | "block") => {
     if (!selected) return;
     setError("");
-    const response = await fetch("/api/contributor/messages", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, conversationId: selected }) }).catch(() => null);
+    const response = await fetch(currentChatApi, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, conversationId: selected }) }).catch(() => null);
     const data = response ? await readJson(response) : {};
     if (!response?.ok) { setError(data.error || "Could not update this message request."); return; }
     await loadInbox();
-    if (action === "accept") await loadThread(selected);
+    if (action === "accept") await loadThread(selected, selectedKind);
     else { setSelected(null); setOther(null); setMessages([]); setInboxView("chats"); }
   };
 
   const blockCurrentConversation = async () => {
     if (!selected) return;
-    const response = await fetch("/api/contributor/messages", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "block", conversationId: selected }) }).catch(() => null);
+    const response = await fetch(currentChatApi, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "block", conversationId: selected }) }).catch(() => null);
     const data = response ? await readJson(response) : {};
     if (!response?.ok) { setError(data.error || "This contributor could not be blocked."); return; }
     setSelected(null); setOther(null); setMessages([]); setShowThreadMenu(false);
     await loadInbox();
   };
 
-  const isIncomingRequest = other?.requestStatus === "pending" && other.initiatedBy !== user?.id;
-  const isOutgoingRequest = other?.requestStatus === "pending" && other.initiatedBy === user?.id;
+  const deleteCurrentConversation = async () => {
+    if (!selected || !window.confirm("Remove this conversation from your inbox? The other person will still have their copy.")) return;
+    const response = await fetch(currentChatApi, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "delete_conversation", conversationId: selected }) }).catch(() => null);
+    const data = response ? await readJson(response) : {};
+    if (!response?.ok) { setError(data.error || "This conversation could not be removed."); return; }
+    setSelected(null); setOther(null); setMessages([]); setShowThreadMenu(false);
+    await loadInbox();
+  };
+
+  const isIncomingRequest = selectedKind === "contributor" && other?.requestStatus === "pending" && other.initiatedBy !== user?.id;
+  const isOutgoingRequest = selectedKind === "contributor" && other?.requestStatus === "pending" && other.initiatedBy === user?.id;
   const visibleConversations = inboxView === "requests" ? requests : conversations;
   const filteredConversations = visibleConversations.filter((conversation) => !search.trim() || conversation.other_name.toLowerCase().includes(search.trim().toLowerCase()) || (conversation.last_message || "").toLowerCase().includes(search.trim().toLowerCase()));
   const showInboxEmpty = !loading && filteredConversations.length === 0 && !showPeople;
@@ -546,38 +585,38 @@ export default function ContributorMessages() {
   const messageMatchCount = visibleMessages.length;
 
   return (
-    <main className="page-body messagesPage">
-      <header className="messagesHeading"><div><span className="messagesEyebrow">CONTRIBUTOR COMMUNITY</span><h1>Messages</h1><p>Chat with mutual follows, or reply when someone messages you from a post.</p></div><div className="messageHeadingActions"><PushNotificationsControl/><button type="button" className="newMessageButton" onClick={() => setShowPeople((current) => !current)} aria-expanded={showPeople}>＋ New message</button></div></header>
+    <main className={`page-body messagesPage${showThreadMenu ? " hasThreadMenu" : ""}`}>
+      <header className="messagesHeading"><div><span className="messagesEyebrow">{isBusinessAccount ? "BUSINESS COMMUNITY" : "CONTRIBUTOR COMMUNITY"}</span><h1>Messages</h1><p>Chat with contributors and businesses you follow each other with.</p></div><div className="messageHeadingActions"><PushNotificationsControl accountType={accountType}/><button type="button" className="newMessageButton" onClick={() => setShowPeople((current) => !current)} aria-expanded={showPeople}>＋ New message</button></div></header>
       {error ? <div className="messagesAlert" role="alert">{error}<button type="button" onClick={() => setError("")} aria-label="Dismiss">×</button></div> : null}
       <section className="messagesWorkspace" aria-label="Contributor messages">
         <aside className={`messageInbox${selected ? " hasSelection" : ""}`}>
-          <div className="inboxHeader"><div className="inboxHeadingStart"><Link className="inboxBack" href="/creator" aria-label="Back to Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7" /></svg></Link><div><h2>Chat</h2><span>{conversations.length} conversations</span></div></div><div className="inboxHeaderActions"><button type="button" className="inboxFilter" onClick={() => setInboxView((view) => view === "chats" ? "requests" : "chats")} aria-label={`Show ${inboxView === "chats" ? "message requests" : "all chats"}`}>{inboxView === "chats" ? "All" : "Requests"}</button><button type="button" className="newChatIcon" onClick={() => setShowPeople((current) => !current)} aria-label="Start a new chat" aria-expanded={showPeople}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 8v6M17 11h6"/></svg></button></div></div>
+          <div className="inboxHeader"><div className="inboxHeadingStart"><Link className="inboxBack" href={isBusinessAccount ? "/business/creator" : "/creator"} aria-label="Back to Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7" /></svg></Link><div><h2>Chat</h2><span>{conversations.length} conversations</span></div></div><div className="inboxHeaderActions">{!isBusinessAccount ? <button type="button" className="inboxFilter" onClick={() => setInboxView((view) => view === "chats" ? "requests" : "chats")} aria-label={`Show ${inboxView === "chats" ? "message requests" : "all chats"}`}>{inboxView === "chats" ? "All" : "Requests"}</button> : null}<button type="button" className="newChatIcon" onClick={() => setShowPeople((current) => !current)} aria-label="Start a new chat" aria-expanded={showPeople}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 8v6M17 11h6"/></svg></button></div></div>
           <label className="inboxSearch"><span aria-hidden="true">⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" aria-label="Search chats" /></label>
-          <div className="inboxTabs" role="tablist" aria-label="Message inbox"><button type="button" role="tab" aria-selected={inboxView === "chats"} className={inboxView === "chats" ? "active" : ""} onClick={() => setInboxView("chats")}>Chats</button><button type="button" role="tab" aria-selected={inboxView === "requests"} className={inboxView === "requests" ? "active" : ""} onClick={() => setInboxView("requests")}>Requests{requests.length ? <b>{requests.length}</b> : null}</button></div>
+          {!isBusinessAccount ? <div className="inboxTabs" role="tablist" aria-label="Message inbox"><button type="button" role="tab" aria-selected={inboxView === "chats"} className={inboxView === "chats" ? "active" : ""} onClick={() => setInboxView("chats")}>Chats</button><button type="button" role="tab" aria-selected={inboxView === "requests"} className={inboxView === "requests" ? "active" : ""} onClick={() => setInboxView("requests")}>Requests{requests.length ? <b>{requests.length}</b> : null}</button></div> : null}
           {showPeople ? <div className="peoplePicker"><label htmlFor="people-search">People you both follow</label><input id="people-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a mutual follow…" autoComplete="off" />
-            <div className="peopleResults">{filteredPeople.map((person) => <div className="peopleResult" key={person.id}><Link className="messageAvatar messageAvatarLink" href={`/profile/${person.id}`} aria-label={`Open ${person.full_name}'s profile`}>{person.avatar_url ? <img src={person.avatar_url} alt="" /> : initials(person.full_name)}</Link><button type="button" onClick={() => void startConversation(person)}><span><strong>{person.full_name}{person.is_premium ? <PremiumBadge /> : null}</strong><small>Contributor</small></span><b>›</b></button></div>)}{filteredPeople.length === 0 ? <p>{people.length ? "No more contributors found." : "No verified contributors to show yet."}</p> : null}</div>
+            <div className="peopleResults">{filteredPeople.map((person) => <div className="peopleResult" key={person.id}><Link className="messageAvatar messageAvatarLink" href={profileHref(person.id)} aria-label={`Open ${person.full_name}'s profile`}>{person.avatar_url ? <img src={person.avatar_url} alt="" /> : initials(person.full_name)}</Link><button type="button" onClick={() => void startConversation(person)}><span><strong>{person.full_name}{person.is_premium ? <PremiumBadge /> : null}</strong><small>{person.is_business ? "Business" : "Contributor"}</small></span><b>›</b></button></div>)}{filteredPeople.length === 0 ? <p>{people.length ? (isBusinessAccount ? "No more contributors found." : "No more businesses or contributors found.") : (isBusinessAccount ? "No verified contributors follow your business back yet." : "Follow a business or contributor back to start chatting.")}</p> : null}</div>
           </div> : null}
-          <div className="conversationList">{filteredConversations.map((conversation) => <div key={conversation.id} className={`conversationItem${selected === conversation.id ? " selected" : ""}`}>
-            <Link className="messageAvatar messageAvatarLink" href={`/profile/${conversation.other_id}`} aria-label={`Open ${conversation.other_name}'s profile`}>{conversation.other_avatar_url ? <img src={conversation.other_avatar_url} alt="" /> : initials(conversation.other_name)}</Link><button type="button" className="conversationSelect" onClick={() => { setShowPeople(false); setSelected(conversation.id); }}><span className="conversationCopy"><strong>{conversation.other_name}{conversation.other_is_premium ? <PremiumBadge /> : null}</strong><small>{conversation.last_message || "Say hello to start chatting"}</small></span><span className="conversationMeta"><time>{shortTime(conversation.last_message_at)}</time>{Number(conversation.unread_count) > 0 ? <b>{conversation.unread_count}</b> : null}</span></button>
+          <div className="conversationList">{filteredConversations.map((conversation) => <div key={`${conversation.kind || "contributor"}:${conversation.id}`} className={`conversationItem${selected === conversation.id && selectedKind === (conversation.kind === "cross" ? "cross" : "contributor") ? " selected" : ""}`}>
+            <Link className="messageAvatar messageAvatarLink" href={profileHref(conversation.other_id)} aria-label={`Open ${conversation.other_name}'s profile`}>{conversation.other_avatar_url ? <img src={conversation.other_avatar_url} alt="" /> : initials(conversation.other_name)}</Link><button type="button" className="conversationSelect" onClick={() => { setShowPeople(false); setSelectedKind(conversation.kind === "cross" ? "cross" : "contributor"); setSelected(conversation.id); }}><span className="conversationCopy"><strong>{conversation.other_name}{conversation.other_is_premium ? <PremiumBadge /> : null}</strong><small>{conversation.last_message || "Say hello to start chatting"}</small></span><span className="conversationMeta"><time>{shortTime(conversation.last_message_at)}</time>{Number(conversation.unread_count) > 0 ? <b>{conversation.unread_count}</b> : null}</span></button>
           </div>)}{showInboxEmpty ? <div className="inboxEmpty"><span>✉</span><strong>{inboxView === "requests" ? "No message requests" : "No conversations yet"}</strong><p>{inboxView === "requests" ? "Requests from contributors you do not follow back will appear here." : "Follow each other to start a chat, or message someone from one of their posts."}</p>{inboxView === "chats" ? <button type="button" onClick={() => setShowPeople(true)}>Find mutual follows</button> : null}</div> : null}
-            {suggestedPeople.length ? <section className="suggestedChats"><h3>Suggested</h3>{suggestedPeople.map((person) => <div className="suggestedChat" key={person.id}><Link className="messageAvatar messageAvatarLink" href={`/profile/${person.id}`} aria-label={`Open ${person.full_name}'s profile`}>{person.avatar_url ? <img src={person.avatar_url} alt="" /> : initials(person.full_name)}</Link><span><strong>{person.full_name}{person.is_premium ? <PremiumBadge /> : null}</strong><small>You follow each other</small></span><button type="button" onClick={() => void startConversation(person)}>Chat</button></div>)}</section> : null}
+            {suggestedPeople.length ? <section className="suggestedChats"><h3>Suggested</h3>{suggestedPeople.map((person) => <div className="suggestedChat" key={person.id}><Link className="messageAvatar messageAvatarLink" href={profileHref(person.id)} aria-label={`Open ${person.full_name}'s profile`}>{person.avatar_url ? <img src={person.avatar_url} alt="" /> : initials(person.full_name)}</Link><span><strong>{person.full_name}{person.is_premium ? <PremiumBadge /> : null}</strong><small>You follow each other</small></span><button type="button" onClick={() => void startConversation(person)}>Chat</button></div>)}</section> : null}
           </div>
-          <div className="inboxPrivacy"><span>◎</span> Private chats are for contributors only</div>
+          <div className="inboxPrivacy"><span>◎</span> Private chats connect contributors and businesses</div>
         </aside>
 
         <section className={`messageThread theme-${chatTheme}${selected ? " isActive" : ""}`} aria-label="Conversation">
           {selected && other ? <>
-            <header className="threadHeader"><button type="button" className="threadBack" onClick={() => setSelected(null)} aria-label="Back to inbox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><Link className="messageAvatar messageAvatarLink" href={`/profile/${other.id}`} aria-label={`Open ${other.name}'s profile`}>{other.avatarUrl ? <img src={other.avatarUrl} alt="" /> : initials(other.name)}</Link><div><strong>{other.name}{other.isPremium ? <PremiumBadge /> : null}</strong><small><svg className="threadLock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg> Standard chat · not end-to-end encrypted</small></div><button type="button" className="threadSearchToggle" aria-label={showMessageSearch ? "Close message search" : "Search messages"} aria-pressed={showMessageSearch} onClick={() => { setShowMessageSearch((value) => !value); setMessageSearch(""); }}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.5 4.5"/></svg></button><button type="button" className="threadDetailsToggle" aria-expanded={showDetails} onClick={() => setShowDetails((value) => !value)}>Details</button><div className="threadMenuWrap" ref={threadMenuRef}><button type="button" className="threadMore" aria-label="Conversation options" aria-expanded={showThreadMenu} aria-haspopup="menu" onClick={() => setShowThreadMenu((value) => !value)}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></button>{showThreadMenu ? <div className="threadOptions" role="menu" aria-label="Conversation options"><Link role="menuitem" href={`/profile/${other.id}`} onClick={() => setShowThreadMenu(false)}>View profile</Link><button type="button" role="menuitem" onClick={() => { setShowMessageSearch(true); setMessageSearch(""); setShowThreadMenu(false); }}>Search messages</button><button type="button" role="menuitem" aria-expanded={showMenuThemes} onClick={() => setShowMenuThemes((open) => !open)}>Chat theme <span aria-hidden="true">{showMenuThemes ? "⌄" : "›"}</span></button>{showMenuThemes ? <div className="threadThemeOptions" aria-label="Choose chat theme">{CHAT_THEMES.map((theme) => <button type="button" key={theme} className={chatTheme === theme ? "selected" : ""} aria-pressed={chatTheme === theme} onClick={() => { selectChatTheme(theme); setShowMenuThemes(false); setShowThreadMenu(false); }}>{theme.charAt(0).toUpperCase() + theme.slice(1)}{chatTheme === theme ? <span aria-hidden="true">✓</span> : null}</button>)}</div> : null}<div className="threadMenuDivider"/><button type="button" role="menuitem" className="threadMenuDanger" onClick={() => void blockCurrentConversation()}>Block contributor</button></div> : null}</div></header>
+            <header className="threadHeader"><button type="button" className="threadBack" onClick={() => setSelected(null)} aria-label="Back to inbox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><Link className="messageAvatar messageAvatarLink" href={profileHref(other.id)} aria-label={`Open ${other.name}'s profile`}>{other.avatarUrl ? <img src={other.avatarUrl} alt="" /> : initials(other.name)}</Link><div><strong>{other.name}{other.isPremium ? <PremiumBadge /> : null}</strong><small><svg className="threadLock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg> Standard chat · not end-to-end encrypted</small></div><button type="button" className="threadSearchToggle" aria-label={showMessageSearch ? "Close message search" : "Search messages"} aria-pressed={showMessageSearch} onClick={() => { setShowMessageSearch((value) => !value); setMessageSearch(""); }}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.5 4.5"/></svg></button><button type="button" className="threadDetailsToggle" aria-expanded={showDetails} onClick={() => setShowDetails((value) => !value)}>Details</button><div className="threadMenuWrap" ref={threadMenuRef}><button type="button" className="threadMore" aria-label="Conversation options" aria-expanded={showThreadMenu} aria-haspopup="menu" onClick={() => setShowThreadMenu((value) => !value)}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></button>{showThreadMenu ? <div className="threadOptions" role="menu" aria-label="Conversation options"><Link role="menuitem" href={profileHref(other.id)} onClick={() => setShowThreadMenu(false)}>View profile</Link><button type="button" role="menuitem" onClick={() => { setShowMessageSearch(true); setMessageSearch(""); setShowThreadMenu(false); }}>Search messages</button><button type="button" role="menuitem" aria-expanded={showMenuThemes} onClick={() => setShowMenuThemes((open) => !open)}>Chat theme <span aria-hidden="true">{showMenuThemes ? "⌄" : "›"}</span></button>{showMenuThemes ? <div className="threadThemeOptions" aria-label="Choose chat theme">{CHAT_THEMES.map((theme) => <button type="button" key={theme} className={chatTheme === theme ? "selected" : ""} aria-pressed={chatTheme === theme} onClick={() => { selectChatTheme(theme); setShowMenuThemes(false); setShowThreadMenu(false); }}>{theme.charAt(0).toUpperCase() + theme.slice(1)}{chatTheme === theme ? <span aria-hidden="true">✓</span> : null}</button>)}</div> : null}<div className="threadMenuDivider"/><button type="button" role="menuitem" className="threadMenuDanger" onClick={() => void deleteCurrentConversation()}>Remove conversation</button><button type="button" role="menuitem" className="threadMenuDanger" onClick={() => void blockCurrentConversation()}>Block {other.isBusiness ? "business" : "contributor"}</button></div> : null}</div></header>
             {showMessageSearch ? <div className="threadSearch"><input autoFocus value={messageSearch} onChange={(event) => setMessageSearch(event.target.value)} placeholder="Search recent messages…" aria-label="Search messages in this chat"/><span>{messageSearch.trim() ? `${messageMatchCount} matches` : "Search latest 100 messages"}</span></div> : null}
-            {showDetails ? <aside className="conversationDetails"><Link className="conversationDetailsAvatar" href={`/profile/${other.id}`}>{other.avatarUrl ? <img src={other.avatarUrl} alt=""/> : initials(other.name)}</Link><strong>{other.name}{other.isPremium ? <PremiumBadge /> : null}</strong>{other.occupation ? <span>{other.occupation}</span> : null}{other.bio ? <p>{other.bio}</p> : null}<div>{other.location ? <span>⌖ {other.location}</span> : null}{other.website ? <a href={/^https?:\/\//i.test(other.website) ? other.website : `https://${other.website}`} target="_blank" rel="noreferrer">↗ {other.website}</a> : null}<Link href={`/profile/${other.id}`}>View profile</Link></div><small>Chat started {other.startedAt ? new Date(other.startedAt).toLocaleDateString([], { month: "long", year: "numeric" }) : "recently"} · Standard chat</small><div className="chatThemePicker"><span>Chat theme</span>{CHAT_THEMES.map((theme) => <button type="button" key={theme} className={`themeSwatch ${theme}${chatTheme === theme ? " selected" : ""}`} aria-label={`${theme} chat theme`} aria-pressed={chatTheme === theme} onClick={() => selectChatTheme(theme)}/>)}</div></aside> : null}
+            {showDetails ? <aside className="conversationDetails"><Link className="conversationDetailsAvatar" href={profileHref(other.id)}>{other.avatarUrl ? <img src={other.avatarUrl} alt=""/> : initials(other.name)}</Link><strong>{other.name}{other.isPremium ? <PremiumBadge /> : null}</strong>{other.occupation ? <span>{other.occupation}</span> : null}{other.bio ? <p>{other.bio}</p> : null}<div>{other.location ? <span>⌖ {other.location}</span> : null}{other.website ? <a href={/^https?:\/\//i.test(other.website) ? other.website : `https://${other.website}`} target="_blank" rel="noreferrer">↗ {other.website}</a> : null}<Link href={profileHref(other.id)}>View profile</Link></div><small>Chat started {other.startedAt ? new Date(other.startedAt).toLocaleDateString([], { month: "long", year: "numeric" }) : "recently"} · Standard chat</small><div className="chatThemePicker"><span>Chat theme</span>{CHAT_THEMES.map((theme) => <button type="button" key={theme} className={`themeSwatch ${theme}${chatTheme === theme ? " selected" : ""}`} aria-label={`${theme} chat theme`} aria-pressed={chatTheme === theme} onClick={() => selectChatTheme(theme)}/>)}</div></aside> : null}
             <div className="threadMessages" onScroll={(event) => { const element = event.currentTarget; stickToLatestRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80; }}>{threadLoading ? <div className="threadLoading">Loading conversation…</div> : visibleMessages.length ? visibleMessages.map((message, index) => {
-              const mine = Number(message.sender_id) === user?.id;
+              const mine = Number(message.sender_id) === viewerId;
               const thisDay = new Date(message.created_at).toDateString();
               const previousDay = index > 0 ? new Date(messages[index - 1].created_at).toDateString() : "";
               const sharedPostId = findSharedPostId(message.body);
-              return <div className="messageGroup" key={message.id}>{thisDay !== previousDay ? <div className="messageDate">{new Date(message.created_at).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}</div> : null}<div className={`messageRow${mine ? " mine" : ""}`}><div id={`message-${message.id}`} className="messageBubble" onPointerDown={(event) => { if (event.button !== 0 || (event.target instanceof Element && event.target.closest("button,a,textarea"))) return; clearReactionPressTimer(); const bubble = event.currentTarget; reactionPressTimerRef.current = window.setTimeout(() => { suppressMessageClickRef.current = true; openReactionPicker(message.id, bubble); window.setTimeout(() => { suppressMessageClickRef.current = false; }, 700); }, 480); }} onPointerUp={clearReactionPressTimer} onPointerLeave={clearReactionPressTimer} onPointerCancel={clearReactionPressTimer} onContextMenu={(event) => { event.preventDefault(); openReactionPicker(message.id, event.currentTarget); }} onClickCapture={(event) => { if (suppressMessageClickRef.current && !(event.target instanceof Element && event.target.closest(".messageReactionPicker"))) { event.preventDefault(); event.stopPropagation(); } }}><button type="button" className="messageActionTrigger" aria-label={`Message actions for ${mine ? "your message" : other?.name || "message"}`} aria-haspopup="true" aria-expanded={reactionMenuMessageId === message.id} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); if (reactionMenuMessageId === message.id) { setReactionMenuMessageId(null); setShowMoreReactions(false); } else { openReactionPicker(message.id, event.currentTarget.closest(".messageBubble") as HTMLElement | null); } }}>⋮</button>{editingMessageId === message.id ? <div className="editMessageForm"><textarea value={editDraft} maxLength={2000} onChange={(event) => setEditDraft(event.target.value)}/><div><button type="button" onClick={() => setEditingMessageId(null)}>Cancel</button><button type="button" disabled={!editDraft.trim() || messageActionBusy === message.id} onClick={() => void updateMessage(message.id, "edit", editDraft)}>Save</button></div></div> : <>{message.reply_to_id && message.reply_body ? <MessageReplyQuote message={message} viewerId={user?.id} otherName={other?.name}/> : null}{message.body.trim() ? <><p>{renderMessageText(message.body)}</p>{sharedPostId ? <SharedPostPreview postId={sharedPostId} /> : null}</> : null}{message.attachment_url ? message.attachment_type === "image" ? <a className="messageAttachmentImage" href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Message attachment"}/></a> : message.attachment_type === "video" ? <video className="messageAttachmentVideo" src={message.attachment_url} controls playsInline preload="metadata" aria-label={message.attachment_name || "Message video"}/> : isAudioAttachment(message) ? <VoiceNotePlayer src={message.attachment_url} avatarUrl={mine ? user?.avatarUrl : other?.avatarUrl} avatarLabel={mine ? user?.fullName : other?.name}/> : <a className="messageAttachmentFile" href={message.attachment_url} download={message.attachment_name || undefined} target="_blank" rel="noreferrer">📄 {message.attachment_name || "PDF attachment"}</a> : null}<time>{fullTime(message.created_at)}{message.edited_at ? " · Edited" : ""}{mine && message.read_at ? " · Read" : ""}</time>{message.reactions?.length ? <div className="messageReactionList">{message.reactions.map((reaction) => <button type="button" key={reaction.emoji} className={reaction.reacted ? "reacted" : ""} aria-pressed={reaction.reacted} aria-label={`${reaction.emoji} reaction, ${reaction.count}`} onClick={() => void addMessageReaction(message.id, reaction.emoji)}>{reaction.emoji} {reaction.count}</button>)}</div> : null}<div className={`messageReactionWrap${reactionMenuPlacement === "below" ? " isBelow" : ""}${reactionMenuAlignment === "left" ? " isLeft" : ""}`}>{reactionMenuMessageId === message.id ? <div className={`messageReactionPicker${showMoreReactions ? " isExpanded" : ""}`} role="group" aria-label="Choose a reaction">{(showMoreReactions ? [...QUICK_REACTIONS, ...MORE_REACTIONS] : QUICK_REACTIONS).map((emoji, index) => <button type="button" key={`${emoji}-${index}`} aria-label={`React ${emoji}`} onClick={() => void addMessageReaction(message.id, emoji)}>{emoji}</button>)}<button type="button" className="moreReactionsButton" aria-label={showMoreReactions ? "Show fewer reactions" : "More reactions"} onClick={(event) => { const expanded = !showMoreReactions; const bubble = event.currentTarget.closest(".messageBubble") as HTMLElement | null; const position = reactionPickerPosition(bubble, expanded); setReactionMenuPlacement(position.vertical); setReactionMenuAlignment(position.horizontal); setShowMoreReactions(expanded); }}>{showMoreReactions ? "−" : "+"}</button><div className="messageQuickActions"><button type="button" onClick={() => replyToMessage(message)}>Reply</button><button type="button" onClick={() => void copyMessage(message)}>Copy</button>{Number(message.sender_id) === user?.id ? <>{message.body.trim() ? <button type="button" onClick={() => { setEditingMessageId(message.id); setEditDraft(message.body.trim()); setReactionMenuMessageId(null); }}>Edit</button> : null}<button type="button" className="danger" disabled={messageActionBusy === message.id} onClick={() => { setReactionMenuMessageId(null); void updateMessage(message.id, "delete"); }}>Delete message</button></> : null}</div></div> : null}</div></>}</div></div></div>;
+              return <div className="messageGroup" key={message.id}>{thisDay !== previousDay ? <div className="messageDate">{new Date(message.created_at).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}</div> : null}<div className={`messageRow${mine ? " mine" : ""}`}><div id={`message-${message.id}`} className="messageBubble" onPointerDown={(event) => { if (event.button !== 0 || (event.target instanceof Element && event.target.closest("button,a,textarea"))) return; clearReactionPressTimer(); const bubble = event.currentTarget; reactionPressTimerRef.current = window.setTimeout(() => { suppressMessageClickRef.current = true; openReactionPicker(message.id, bubble); window.setTimeout(() => { suppressMessageClickRef.current = false; }, 700); }, 480); }} onPointerUp={clearReactionPressTimer} onPointerLeave={clearReactionPressTimer} onPointerCancel={clearReactionPressTimer} onContextMenu={(event) => { event.preventDefault(); openReactionPicker(message.id, event.currentTarget); }} onClickCapture={(event) => { if (suppressMessageClickRef.current && !(event.target instanceof Element && event.target.closest(".messageReactionPicker"))) { event.preventDefault(); event.stopPropagation(); } }}><button type="button" className="messageActionTrigger" aria-label={`Message actions for ${mine ? "your message" : other?.name || "message"}`} aria-haspopup="true" aria-expanded={reactionMenuMessageId === message.id} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); if (reactionMenuMessageId === message.id) { setReactionMenuMessageId(null); setShowMoreReactions(false); } else { openReactionPicker(message.id, event.currentTarget.closest(".messageBubble") as HTMLElement | null); } }}>⋮</button>{editingMessageId === message.id ? <div className="editMessageForm"><textarea value={editDraft} maxLength={2000} onChange={(event) => setEditDraft(event.target.value)}/><div><button type="button" onClick={() => setEditingMessageId(null)}>Cancel</button><button type="button" disabled={!editDraft.trim() || messageActionBusy === message.id} onClick={() => void updateMessage(message.id, "edit", editDraft)}>Save</button></div></div> : <>{message.reply_to_id && message.reply_body ? <MessageReplyQuote message={message} viewerId={viewerId} otherName={other?.name}/> : null}{message.body.trim() ? <><p>{renderMessageText(message.body)}</p>{sharedPostId ? <SharedPostPreview postId={sharedPostId} /> : null}</> : null}{message.attachment_url ? message.attachment_type === "image" ? <a className="messageAttachmentImage" href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Message attachment"}/></a> : message.attachment_type === "video" ? <video className="messageAttachmentVideo" src={message.attachment_url} controls playsInline preload="metadata" aria-label={message.attachment_name || "Message video"}/> : isAudioAttachment(message) ? <VoiceNotePlayer src={message.attachment_url} avatarUrl={mine ? user?.avatarUrl : other?.avatarUrl} avatarLabel={mine ? user?.fullName : other?.name}/> : <a className="messageAttachmentFile" href={message.attachment_url} download={message.attachment_name || undefined} target="_blank" rel="noreferrer">📄 {message.attachment_name || "PDF attachment"}</a> : null}<time>{fullTime(message.created_at)}{message.edited_at ? " · Edited" : ""}{mine && message.read_at ? " · Read" : ""}</time>{message.reactions?.length ? <div className="messageReactionList">{message.reactions.map((reaction) => <button type="button" key={reaction.emoji} className={reaction.reacted ? "reacted" : ""} aria-pressed={reaction.reacted} aria-label={`${reaction.emoji} reaction, ${reaction.count}`} onClick={() => void addMessageReaction(message.id, reaction.emoji)}>{reaction.emoji} {reaction.count}</button>)}</div> : null}<div className={`messageReactionWrap${reactionMenuPlacement === "below" ? " isBelow" : ""}${reactionMenuAlignment === "left" ? " isLeft" : ""}`}>{reactionMenuMessageId === message.id ? <div className={`messageReactionPicker${showMoreReactions ? " isExpanded" : ""}`} role="group" aria-label="Choose a reaction">{(showMoreReactions ? [...QUICK_REACTIONS, ...MORE_REACTIONS] : QUICK_REACTIONS).map((emoji, index) => <button type="button" key={`${emoji}-${index}`} aria-label={`React ${emoji}`} onClick={() => void addMessageReaction(message.id, emoji)}>{emoji}</button>)}<button type="button" className="moreReactionsButton" aria-label={showMoreReactions ? "Show fewer reactions" : "More reactions"} onClick={(event) => { const expanded = !showMoreReactions; const bubble = event.currentTarget.closest(".messageBubble") as HTMLElement | null; const position = reactionPickerPosition(bubble, expanded); setReactionMenuPlacement(position.vertical); setReactionMenuAlignment(position.horizontal); setShowMoreReactions(expanded); }}>{showMoreReactions ? "−" : "+"}</button><div className="messageQuickActions"><button type="button" onClick={() => replyToMessage(message)}>Reply</button><button type="button" onClick={() => void copyMessage(message)}>Copy</button>{Number(message.sender_id) === viewerId ? <>{message.body.trim() ? <button type="button" onClick={() => { setEditingMessageId(message.id); setEditDraft(message.body.trim()); setReactionMenuMessageId(null); }}>Edit</button> : null}<button type="button" className="danger" disabled={messageActionBusy === message.id} onClick={() => { setReactionMenuMessageId(null); void updateMessage(message.id, "delete"); }}>Delete message</button></> : null}</div></div> : null}</div></>}</div></div></div>;
             }) : messageQuery ? <div className="threadStart"><strong>No messages match “{messageSearch}”</strong></div> : messages.length === 0 ? <div className="threadStart"><span>✦</span><strong>Start the conversation</strong><p>Send {other.name.split(" ")[0]}{other.isPremium ? <PremiumBadge /> : null} a friendly hello.</p></div> : null}<div ref={endRef} /></div>
-            {isIncomingRequest ? <div className="requestPanel"><strong>Message request</strong><p>{other.name}{other.isPremium ? <PremiumBadge /> : null} reached out from a post. Accept to continue chatting. They won’t know you read it until you accept.</p><div><button type="button" className="acceptRequest" onClick={() => void respondToRequest("accept")}>Accept</button><button type="button" onClick={() => void respondToRequest("ignore")}>Ignore</button><button type="button" className="blockRequest" onClick={() => void respondToRequest("block")}>Block</button></div></div> : isOutgoingRequest && messages.length > 0 ? <div className="requestPending">Message request sent · You can send more messages after they accept.</div> : <form className="messageComposer" onSubmit={sendMessage}><input ref={attachmentInputRef} className="messageAttachmentInput" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,application/pdf" onChange={(event) => chooseAttachment(event.target.files?.[0])} aria-label="Choose an image, video, or PDF"/>{replyTarget ? <div className="replyComposer"><span>Replying to {Number(replyTarget.sender_id) === user?.id ? "yourself" : other?.name}</span><strong>{replyTarget.body.trim() || replyTarget.attachment_name || "Attachment"}</strong><button type="button" aria-label="Cancel reply" onClick={() => setReplyTarget(null)}>×</button></div> : null}<>{recordingVoiceNote ? <div className={`voiceRecordingStatus${voiceNotePaused ? " paused" : ""}`} role="status" aria-live="off"><div className="voiceRecordingInfo"><span className="voiceRecordingDot"/><strong>{voiceNotePaused ? "Recording paused" : "Recording voice note"}</strong><time>{`${String(Math.floor(recordingElapsedMs / 60000)).padStart(2, "0")}:${String(Math.floor(recordingElapsedMs / 1000) % 60).padStart(2, "0")}`}</time></div><div className="voiceRecordingActions"><button type="button" className="voiceCancelButton" onClick={cancelVoiceNoteRecording} aria-label="Cancel and discard voice note recording">Cancel</button><button type="button" onClick={toggleVoiceNotePause} aria-label={voiceNotePaused ? "Resume voice note recording" : "Pause voice note recording"}>{voiceNotePaused ? "Resume" : "Pause"}</button><button type="button" className="voiceStopButton" onClick={stopVoiceNoteRecording} aria-label="Finish voice note recording">Finish</button></div></div> : null}<div className="composerControls">{!recordingVoiceNote ? <button type="button" className="voiceNoteButton" disabled={Boolean(attachment)} onClick={() => void toggleVoiceNoteRecording()} aria-label="Record a voice note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-3 0h6"/></svg></button> : null}<button type="button" className="attachMessageButton" disabled={recordingVoiceNote} onClick={() => attachmentInputRef.current?.click()} aria-label="Attach an image, video, or PDF">＋</button><button type="button" className="emojiToggle" aria-label="Add emoji" aria-expanded={showEmoji} onClick={() => setShowEmoji((value) => !value)}>☺</button>{showEmoji ? <div className="emojiPicker">{["😀", "😄", "😊", "😂", "🥹", "😍", "😘", "😎", "🤔", "😮", "😭", "🙌", "👏", "❤️", "🧡", "💛", "💚", "💙", "💜", "🔥", "👍", "👎", "🙏", "✨", "🎉", "💯", "🤝", "☕", "🌈", "🚀", "🐈", "🌻"].map((emoji) => <button type="button" key={emoji} aria-label={`Add ${emoji}`} onClick={() => { setDraft((value) => `${value}${emoji}`); setShowEmoji(false); }}>{emoji}</button>)}</div> : null}<textarea value={draft} maxLength={2000} onChange={(event) => setDraft(event.target.value)} placeholder={recordingVoiceNote ? (voiceNotePaused ? "Voice note paused" : "Recording voice note…") : isOutgoingRequest ? "Write your message request…" : "Write a message…"} aria-label="Write a message" />{attachment ? <span className="attachmentPending">📎 {attachment.name}<button type="button" onClick={() => { setAttachment(null); if (attachmentInputRef.current) attachmentInputRef.current.value = ""; }} aria-label="Remove attachment">×</button></span> : null}<button type="submit" className="sendMessageButton" disabled={sending || recordingVoiceNote || (!draft.trim() && !attachment)} aria-label="Send message">{sending ? "…" : "↑"}</button></div></></form>}
+            {isIncomingRequest ? <div className="requestPanel"><strong>Message request</strong><p>{other.name}{other.isPremium ? <PremiumBadge /> : null} reached out from a post. Accept to continue chatting. They won’t know you read it until you accept.</p><div><button type="button" className="acceptRequest" onClick={() => void respondToRequest("accept")}>Accept</button><button type="button" onClick={() => void respondToRequest("ignore")}>Ignore</button><button type="button" className="blockRequest" onClick={() => void respondToRequest("block")}>Block</button></div></div> : isOutgoingRequest && messages.length > 0 ? <div className="requestPending">Message request sent · You can send more messages after they accept.</div> : <form className="messageComposer" onSubmit={sendMessage}><input ref={attachmentInputRef} className="messageAttachmentInput" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,application/pdf" onChange={(event) => chooseAttachment(event.target.files?.[0])} aria-label="Choose an image, video, or PDF"/>{replyTarget ? <div className="replyComposer"><span>Replying to {Number(replyTarget.sender_id) === viewerId ? "yourself" : other?.name}</span><strong>{replyTarget.body.trim() || replyTarget.attachment_name || "Attachment"}</strong><button type="button" aria-label="Cancel reply" onClick={() => setReplyTarget(null)}>×</button></div> : null}<>{recordingVoiceNote ? <div className={`voiceRecordingStatus${voiceNotePaused ? " paused" : ""}`} role="status" aria-live="off"><div className="voiceRecordingInfo"><span className="voiceRecordingDot"/><strong>{voiceNotePaused ? "Recording paused" : "Recording voice note"}</strong><time>{`${String(Math.floor(recordingElapsedMs / 60000)).padStart(2, "0")}:${String(Math.floor(recordingElapsedMs / 1000) % 60).padStart(2, "0")}`}</time></div><div className="voiceRecordingActions"><button type="button" className="voiceCancelButton" onClick={cancelVoiceNoteRecording} aria-label="Cancel and discard voice note recording">Cancel</button><button type="button" onClick={toggleVoiceNotePause} aria-label={voiceNotePaused ? "Resume voice note recording" : "Pause voice note recording"}>{voiceNotePaused ? "Resume" : "Pause"}</button><button type="button" className="voiceStopButton" onClick={stopVoiceNoteRecording} aria-label="Finish voice note recording">Finish</button></div></div> : null}<div className="composerControls">{!recordingVoiceNote ? <button type="button" className="voiceNoteButton" disabled={Boolean(attachment)} onClick={() => void toggleVoiceNoteRecording()} aria-label="Record a voice note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-3 0h6"/></svg></button> : null}<button type="button" className="attachMessageButton" disabled={recordingVoiceNote} onClick={() => attachmentInputRef.current?.click()} aria-label="Attach an image, video, or PDF">＋</button><button type="button" className="emojiToggle" aria-label="Add emoji" aria-expanded={showEmoji} onClick={() => setShowEmoji((value) => !value)}>☺</button>{showEmoji ? <div className="emojiPicker">{["😀", "😄", "😊", "😂", "🥹", "😍", "😘", "😎", "🤔", "😮", "😭", "🙌", "👏", "❤️", "🧡", "💛", "💚", "💙", "💜", "🔥", "👍", "👎", "🙏", "✨", "🎉", "💯", "🤝", "☕", "🌈", "🚀", "🐈", "🌻"].map((emoji) => <button type="button" key={emoji} aria-label={`Add ${emoji}`} onClick={() => { setDraft((value) => `${value}${emoji}`); setShowEmoji(false); }}>{emoji}</button>)}</div> : null}<textarea value={draft} maxLength={2000} onChange={(event) => setDraft(event.target.value)} placeholder={recordingVoiceNote ? (voiceNotePaused ? "Voice note paused" : "Recording voice note…") : isOutgoingRequest ? "Write your message request…" : "Write a message…"} aria-label="Write a message" />{attachment ? <span className="attachmentPending">📎 {attachment.name}<button type="button" onClick={() => { setAttachment(null); if (attachmentInputRef.current) attachmentInputRef.current.value = ""; }} aria-label="Remove attachment">×</button></span> : null}<button type="submit" className="sendMessageButton" disabled={sending || recordingVoiceNote || (!draft.trim() && !attachment)} aria-label="Send message">{sending ? "…" : "↑"}</button></div></></form>}
           </> : threadLoading && selected ? <div className="threadLoading">Opening your chat…</div> : <div className="threadWelcome"><div className="welcomeIcon">✉</div><h2>Your conversations, together.</h2><p>Choose a contributor from your inbox, follow each other to connect, or message someone from their post.</p><button type="button" onClick={() => setShowPeople(true)}>＋ Message mutual follows</button></div>}
         </section>
       </section>

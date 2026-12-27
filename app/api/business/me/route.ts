@@ -3,9 +3,16 @@ import { getBusinessSession } from "@/lib/businessAuth";
 import { sql } from "@/lib/db";
 import { canonicalizeInterests } from "@/lib/interestTaxonomy";
 
-async function ensureBusinessProfileColumns() {
-  await sql`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE`;
-  await sql`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS profile JSONB NOT NULL DEFAULT '{}'::jsonb`;
+let businessProfileSchemaPromise: Promise<void> | null = null;
+function ensureBusinessProfileColumns() {
+  businessProfileSchemaPromise ??= Promise.all([
+    sql`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE`,
+    sql`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS profile JSONB NOT NULL DEFAULT '{}'::jsonb`,
+  ]).then(() => undefined).catch((error) => {
+    businessProfileSchemaPromise = null;
+    throw error;
+  });
+  return businessProfileSchemaPromise;
 }
 
 function cleanStringList(value: unknown) {

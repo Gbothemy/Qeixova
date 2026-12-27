@@ -45,6 +45,7 @@ export async function GET(request: NextRequest) {
         JOIN users low ON low.id = c.participant_low
         JOIN users high ON high.id = c.participant_high
         WHERE c.id = ${conversationId} AND ${session.userId} IN (c.participant_low, c.participant_high)
+          AND CASE WHEN c.participant_low = ${session.userId} THEN NOT c.hidden_by_low ELSE NOT c.hidden_by_high END
         LIMIT 1
       `;
       if (!access.length || access[0].blocked || access[0].request_status === "declined") return NextResponse.json({ error: "Conversation not found." }, { status: 404 });
@@ -81,6 +82,7 @@ export async function GET(request: NextRequest) {
       JOIN users high ON high.id = c.participant_high
       LEFT JOIN LATERAL (SELECT body, attachment_name, created_at FROM contributor_messages m WHERE m.conversation_id = c.id ORDER BY created_at DESC LIMIT 1) latest ON true
       WHERE ${session.userId} IN (c.participant_low, c.participant_high)
+        AND CASE WHEN c.participant_low = ${session.userId} THEN NOT c.hidden_by_low ELSE NOT c.hidden_by_high END
         AND c.request_status <> 'declined'
         AND NOT EXISTS (SELECT 1 FROM contributor_user_blocks b WHERE (b.blocker_id = c.participant_low AND b.blocked_id = c.participant_high) OR (b.blocker_id = c.participant_high AND b.blocked_id = c.participant_low))
       ORDER BY COALESCE(latest.created_at, c.created_at) DESC LIMIT 100
@@ -177,6 +179,17 @@ export async function POST(request: NextRequest) {
       const nextStatus = payload.action === "accept" ? "accepted" : "declined";
       await sql`UPDATE contributor_conversations SET request_status = ${nextStatus} WHERE id = ${conversationId} AND request_status = 'pending'`;
       return NextResponse.json({ ok: true, requestStatus: nextStatus });
+    }
+    if (payload.action === "delete_conversation") {
+      const conversationId = Number(payload.conversationId);
+      if (!Number.isSafeInteger(conversationId) || conversationId <= 0) return NextResponse.json({ error: "Conversation not found." }, { status: 400 });
+      const rows = await sql`UPDATE contributor_conversations
+        SET hidden_by_low = CASE WHEN participant_low = ${session.userId} THEN TRUE ELSE hidden_by_low END,
+            hidden_by_high = CASE WHEN participant_high = ${session.userId} THEN TRUE ELSE hidden_by_high END
+        WHERE id = ${conversationId} AND ${session.userId} IN (participant_low, participant_high)
+        RETURNING id`;
+      if (!rows.length) return NextResponse.json({ error: "Conversation not found." }, { status: 404 });
+      return NextResponse.json({ ok: true });
     }
     if (payload.action === "edit" || payload.action === "delete") {
       const messageId = Number(payload.messageId);

@@ -3,6 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { warmAccountData } from "@/lib/accountApiCache";
 
 export default function BusinessLoginPage() {
   const router = useRouter();
@@ -15,15 +16,25 @@ export default function BusinessLoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true); setError("");
-    const res = await fetch("/api/business/login", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
-    const data = await res.json();
-    if (res.ok && data.requiresTwoFactor) { setRequiresTwoFactor(true); setError(data.message||""); }
-    else if (res.ok) router.push("/business/dashboard");
-    else setError(data.error || "Login failed");
-    setLoading(false);
+    try {
+      const res = await fetch("/api/business/login", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.requiresTwoFactor) { setRequiresTwoFactor(true); setError(data.message || ""); }
+      else if (res.ok) {
+        try {
+          window.sessionStorage.setItem("qeixova:business-login", JSON.stringify(data.business));
+        } catch {}
+        await warmAccountData("business");
+        router.replace("/business/dashboard");
+      } else setError(data.error || "Login failed");
+    } catch {
+      setError("Could not connect to Qeixova. Check your connection and try again.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const inp: React.CSSProperties = {
@@ -94,7 +105,7 @@ export default function BusinessLoginPage() {
                 {loading ? (
                   <>
                     <span style={{ width: 16, height: 16, border: "2px solid var(--qeixova-color-bb-bb-bb)", borderTopColor: "var(--qeixova-color-33-33-33)", borderRadius: "50%", display: "inline-block", animation: "spin 0.8s linear infinite" }} />
-                    Signing in...
+                    Preparing business workspace...
                   </>
                 ) : "Login →"}
               </button>

@@ -13,6 +13,20 @@ interface Stats {
   completions: { total: number; pending: number; approved: number; rejected: number };
 }
 
+interface BusinessSummary { id?: number; name: string; email: string; industry: string; balance: number }
+
+function getLoginBusiness(): BusinessSummary | null {
+  try {
+    const raw = window.sessionStorage.getItem("qeixova:business-login");
+    if (!raw) return null;
+    const value = JSON.parse(raw);
+    if (typeof value?.name !== "string" || typeof value?.email !== "string") return null;
+    return { id: Number(value.id) || undefined, name: value.name, email: value.email, industry: "", balance: 0 };
+  } catch {
+    return null;
+  }
+}
+
 function MetricCard({ label, value, sub, icon, accent }: { label: string; value: number; sub: string; icon: string; accent: string }) {
   return (
     <article className="adsPanel businessMetricCard" style={{ "--metric-accent": accent } as CSSProperties}>
@@ -39,10 +53,12 @@ function getGreeting() {
 
 export default function BusinessDashboard() {
   const router = useRouter();
-  const [business, setBusiness] = useState<{ name: string; email: string; industry: string; balance: number } | null>(null);
+  const [business, setBusiness] = useState<BusinessSummary | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
 
   useEffect(() => {
+    const cachedBusiness = getLoginBusiness();
+    if (cachedBusiness) setBusiness(cachedBusiness);
     fetch("/api/business/me")
       .then((res) => {
         if (!res.ok) {
@@ -52,7 +68,10 @@ export default function BusinessDashboard() {
         return res.json();
       })
       .then((data) => {
-        if (data?.business) setBusiness(data.business);
+        if (data?.business) {
+          setBusiness(data.business);
+          try { window.sessionStorage.removeItem("qeixova:business-login"); } catch {}
+        }
       })
       .catch(() => router.push("/business/login"));
     fetch("/api/business/dashboard").then((res) => (res.ok ? res.json() : null)).then((data) => { if (data) setStats(data); });

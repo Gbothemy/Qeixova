@@ -5,7 +5,7 @@ import { sql } from "@/lib/db";
 import { canonicalizeInterests, interestMatches } from "@/lib/interestTaxonomy";
 import { ensureUniversalCampaignTables } from "@/lib/universalCampaignEngine";
 import { displayLevel } from "@/lib/levels";
-import { expireElapsedMissions } from "@/lib/missionExpiry";
+import { platformFeatureEnabled } from "@/lib/adminPlatform";
 import { MAX_MISSION_ATTEMPTS } from "@/lib/antiFraud";
 import { AWARENESS_MISSION_KEY, ensureAwarenessMission, hasApprovedAwarenessMission } from "@/lib/awarenessMission";
 
@@ -104,8 +104,6 @@ export async function GET() {
       ensureAwarenessMission(),
       sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS country TEXT NOT NULL DEFAULT 'Nigeria'`,
     ]);
-    await expireElapsedMissions();
-
     // Get user profile + level info for targeting and cap enforcement
     const userRows = await sql`
       SELECT u.profession, u.interests, u.platforms, u.age_range, u.gender,
@@ -118,6 +116,7 @@ export async function GET() {
       WHERE u.id = ${session.userId}
     `;
     const user = userRows[0] ?? {};
+    const communityEnabled = await platformFeatureEnabled("community");
     const awarenessApproved = await hasApprovedAwarenessMission(session.userId);
 
     // Reset daily cap if new day
@@ -192,7 +191,7 @@ export async function GET() {
         ON cpg.task_id = t.id
         AND t.mission_key IS DISTINCT FROM ${AWARENESS_MISSION_KEY}
       LEFT JOIN completions c ON c.task_id = t.id AND c.user_id = ${session.userId}
-      WHERE t.mission_key = ${AWARENESS_MISSION_KEY}
+      WHERE (t.mission_key = ${AWARENESS_MISSION_KEY}
         OR (
           (
             (t.is_active = true AND COALESCE(t.task_status, 'active') = 'active')
@@ -205,7 +204,8 @@ export async function GET() {
           AND (t.expires_at IS NULL OR t.expires_at > NOW())
           AND (cpg.end_date IS NULL OR cpg.end_date > NOW())
           AND (t.total_budget = 0 OR t.budget_used < t.total_budget)
-        )
+        ))
+        AND (${communityEnabled} OR lower(COALESCE(t.category, '') || ' ' || COALESCE(t.campaign_goal, '') || ' ' || COALESCE(t.campaign_metadata->>'bundleId', '')) NOT LIKE '%community%')
       ORDER BY t.reward DESC
     `;
 

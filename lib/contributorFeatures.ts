@@ -65,6 +65,12 @@ export function ensureCreatorSchema() {
       PRIMARY KEY (post_id, viewer_id)
     )
   `;
+  await sql`ALTER TABLE creator_post_views DROP CONSTRAINT IF EXISTS creator_post_views_pkey`;
+  await sql`ALTER TABLE creator_post_views ALTER COLUMN viewer_id DROP NOT NULL`;
+  await sql`ALTER TABLE creator_post_views ADD COLUMN IF NOT EXISTS business_id INTEGER REFERENCES businesses(id) ON DELETE CASCADE`;
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS creator_post_views_user_unique ON creator_post_views(post_id, viewer_id) WHERE viewer_id IS NOT NULL`;
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS creator_post_views_business_unique ON creator_post_views(post_id, business_id) WHERE business_id IS NOT NULL`;
+  await sql`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='creator_post_views_actor_check' AND conrelid='creator_post_views'::regclass) THEN ALTER TABLE creator_post_views ADD CONSTRAINT creator_post_views_actor_check CHECK ((viewer_id IS NOT NULL AND business_id IS NULL) OR (viewer_id IS NULL AND business_id IS NOT NULL)); END IF; END $$`;
   await sql`
     CREATE TABLE IF NOT EXISTS creator_follows (
       follower_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -148,6 +154,14 @@ export function ensureCreatorSchema() {
     )
   `;
   await sql`
+    CREATE TABLE IF NOT EXISTS creator_business_followers (
+      business_id INTEGER NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      follower_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (business_id, follower_id)
+    )
+  `;
+  await sql`
     CREATE TABLE IF NOT EXISTS creator_business_muted_users (
       business_id INTEGER NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
       muted_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -174,6 +188,8 @@ export function ensureMessagingSchema() {
   await sql`ALTER TABLE contributor_conversations ADD COLUMN IF NOT EXISTS initiated_by INTEGER REFERENCES users(id) ON DELETE SET NULL`;
   await sql`ALTER TABLE contributor_conversations ADD COLUMN IF NOT EXISTS source_post_id BIGINT`;
   await sql`ALTER TABLE contributor_conversations ADD COLUMN IF NOT EXISTS request_status TEXT NOT NULL DEFAULT 'accepted'`;
+  await sql`ALTER TABLE contributor_conversations ADD COLUMN IF NOT EXISTS hidden_by_low BOOLEAN NOT NULL DEFAULT FALSE`;
+  await sql`ALTER TABLE contributor_conversations ADD COLUMN IF NOT EXISTS hidden_by_high BOOLEAN NOT NULL DEFAULT FALSE`;
   await sql`
     CREATE TABLE IF NOT EXISTS contributor_user_blocks (
       blocker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

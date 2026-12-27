@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { ensureCreatorSchema } from "@/lib/contributorFeatures";
 import { createContributorNotification } from "@/lib/contributorNotifications";
+import { createBusinessNotification } from "@/lib/businessNotifications";
 import { sql } from "@/lib/db";
 import { ensurePremiumSubscriptionTable } from "@/lib/premium";
 
@@ -64,7 +65,8 @@ export async function GET(request: NextRequest) {
         COALESCE(BOOL_OR(l.user_id = ${session.userId}), false) AS liked,
         COALESCE(BOOL_OR(r.user_id = ${session.userId}), false) AS reposted,
         COALESCE(BOOL_OR(b.user_id = ${session.userId}), false) AS bookmarked,
-        EXISTS(SELECT 1 FROM creator_follows f WHERE f.follower_id = ${session.userId} AND f.creator_id = p.user_id) AS followed
+        (EXISTS(SELECT 1 FROM creator_follows f WHERE f.follower_id = ${session.userId} AND f.creator_id = p.user_id)
+          OR EXISTS(SELECT 1 FROM creator_business_followers f WHERE f.follower_id = ${session.userId} AND f.business_id = p.business_id)) AS followed
       FROM creator_posts p
       LEFT JOIN users u ON u.id = p.user_id
       LEFT JOIN businesses bu ON bu.id = p.business_id
@@ -73,8 +75,9 @@ export async function GET(request: NextRequest) {
       LEFT JOIN creator_post_comments c ON c.post_id = p.id
       LEFT JOIN creator_post_reposts r ON r.post_id = p.id
       LEFT JOIN creator_post_bookmarks b ON b.post_id = p.id
-      WHERE (${feedTab} <> 'following' OR EXISTS (
-          SELECT 1 FROM creator_follows f WHERE f.follower_id = ${session.userId} AND f.creator_id = p.user_id
+      WHERE (${feedTab} <> 'following' OR (
+          EXISTS(SELECT 1 FROM creator_follows f WHERE f.follower_id = ${session.userId} AND f.creator_id = p.user_id)
+          OR EXISTS(SELECT 1 FROM creator_business_followers f WHERE f.follower_id = ${session.userId} AND f.business_id = p.business_id)
         ))
         AND (${feedTab} <> 'saved' OR EXISTS (
           SELECT 1 FROM creator_post_bookmarks saved WHERE saved.user_id = ${session.userId} AND saved.post_id = p.id
@@ -91,7 +94,7 @@ export async function GET(request: NextRequest) {
       SELECT COUNT(*)::int AS post_count,
         COALESCE(SUM((SELECT COUNT(*) FROM creator_post_views v WHERE v.post_id = p.id)), 0)::int AS view_count,
         COALESCE(SUM((SELECT COUNT(*) FROM creator_post_likes l WHERE l.post_id = p.id)), 0)::int AS like_count,
-        (SELECT COUNT(*)::int FROM creator_follows f WHERE f.follower_id = ${session.userId}) AS following_count
+        ((SELECT COUNT(*)::int FROM creator_follows f WHERE f.follower_id = ${session.userId}) + (SELECT COUNT(*)::int FROM creator_business_followers f WHERE f.follower_id = ${session.userId})) AS following_count
       FROM creator_posts p WHERE p.user_id = ${session.userId}
     `;
     const premiumAccess = await sql`SELECT 1 FROM contributor_premium_subscriptions WHERE user_id = ${session.userId} AND status = 'active' AND starts_at <= NOW() AND (is_permanent = TRUE OR ends_at > NOW()) LIMIT 1`;
@@ -176,6 +179,20 @@ export async function POST(request: NextRequest) {
       else {
         await sql`INSERT INTO creator_follows (follower_id, creator_id) VALUES (${session.userId}, ${creatorId}) ON CONFLICT DO NOTHING`;
         await notifyCreator(creatorId, "New contributor following you", `${session.fullName || "A contributor"} followed your creator profile.`, "/creator", `creator-follow:${session.userId}:${creatorId}`);
+      }
+      return NextResponse.json({ ok: true, followed: !existing.length });
+    }
+
+    if (action === "toggle_follow_business") {
+      const businessId = Number(payload.businessId);
+      if (!Number.isSafeInteger(businessId) || businessId <= 0) return NextResponse.json({ error: "Choose a valid business to follow." }, { status: 400 });
+      const business = await sql`SELECT id, name FROM businesses WHERE id = ${businessId} AND COALESCE(status, 'active') <> 'suspended' LIMIT 1`;
+      if (!business.length) return NextResponse.json({ error: "That business is not available." }, { status: 404 });
+      const existing = await sql`SELECT 1 FROM creator_business_followers WHERE business_id = ${businessId} AND follower_id = ${session.userId} LIMIT 1`;
+      if (existing.length) await sql`DELETE FROM creator_business_followers WHERE business_id = ${businessId} AND follower_id = ${session.userId}`;
+      else {
+        await sql`INSERT INTO creator_business_followers (business_id, follower_id) VALUES (${businessId}, ${session.userId}) ON CONFLICT DO NOTHING`;
+        try { await createBusinessNotification({ businessId, type: "participation", title: "New community follower", body: `${session.fullName || "A contributor"} followed your business in Creator.`, href: "/business/creator", tone: "green" }); } catch (error) { console.error("Business follow notification failed:", error); }
       }
       return NextResponse.json({ ok: true, followed: !existing.length });
     }

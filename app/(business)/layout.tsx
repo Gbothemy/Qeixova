@@ -1,3 +1,5 @@
+import AccountApiCacheProvider from "@/components/AccountApiCacheProvider";
+
 export default function BusinessLayout({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
+  return <AccountApiCacheProvider>{children}</AccountApiCacheProvider>;
 }

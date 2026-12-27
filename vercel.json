@@ -2,6 +2,7 @@
   "buildCommand": "next build",
   "framework": "nextjs",
   "crons": [
-    { "path": "/api/cron/admin-report", "schedule": "0 8 * * *" }
+    { "path": "/api/cron/admin-report", "schedule": "0 8 * * *" },
+    { "path": "/api/cron/mission-expiry", "schedule": "0 * * * *" }
   ]
 }

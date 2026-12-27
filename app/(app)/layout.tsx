@@ -3,10 +3,11 @@ import MobileNavMenu from "@/components/MobileNavMenu";
 import GuidedWelcomeMission from "@/components/GuidedWelcomeMission";
 import ContributorRightRail from "@/components/ContributorRightRail";
 import AmbassadorPrompt from "@/components/AmbassadorPrompt";
+import AccountApiCacheProvider from "@/components/AccountApiCacheProvider";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="app-shell">
+    <AccountApiCacheProvider><div className="app-shell">
       <MobileNavMenu />
       <GuidedWelcomeMission />
       <AmbassadorPrompt />
@@ -17,6 +18,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <ContributorRightRail />
         </div>
       </div>
-    </div>
+    </div></AccountApiCacheProvider>
   );
 }

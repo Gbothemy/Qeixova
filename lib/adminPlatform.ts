@@ -65,8 +65,11 @@ async function setupAdminPlatformTables() {
   await sql`CREATE TABLE IF NOT EXISTS privacy_requests (
     id BIGSERIAL PRIMARY KEY, account_type TEXT NOT NULL, account_id INTEGER NOT NULL,
     request_type TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', notes TEXT,
-    requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), completed_at TIMESTAMPTZ
+    requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), completed_at TIMESTAMPTZ,
+    resolution_note TEXT, completed_by INTEGER
   )`;
+  await sql`ALTER TABLE privacy_requests ADD COLUMN IF NOT EXISTS resolution_note TEXT`;
+  await sql`ALTER TABLE privacy_requests ADD COLUMN IF NOT EXISTS completed_by INTEGER`;
   await sql`CREATE TABLE IF NOT EXISTS support_cases (
     id BIGSERIAL PRIMARY KEY, account_type TEXT NOT NULL, account_id INTEGER NOT NULL,
     subject TEXT NOT NULL, description TEXT NOT NULL, priority TEXT NOT NULL DEFAULT 'normal',

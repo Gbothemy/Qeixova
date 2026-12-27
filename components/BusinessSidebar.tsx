@@ -8,6 +8,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 
 const nav = [
   { href: "/business/creator", label: "Home", icon: "/icon-community.svg", desc: "Shared community feed" },
+  { href: "/business/messages", label: "Chat", icon: "/icon-chat.svg", desc: "Messages with contributors" },
   { href: "/business/dashboard", label: "Overview", icon: "/icon-target.svg", desc: "Account health" },
   { href: "/business/tasks", label: "Campaigns", icon: "/icon-task.svg", desc: "Campaign manager" },
   { href: "/business/analytics", label: "Analytics", icon: "/icon-analytics.svg", desc: "Performance reports" },

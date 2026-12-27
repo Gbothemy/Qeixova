@@ -3,6 +3,7 @@ import { getBusinessSession } from "@/lib/businessAuth";
 import { ensureCreatorSchema } from "@/lib/contributorFeatures";
 import { sql } from "@/lib/db";
 import { ensureBusinessPremiumSchema } from "@/lib/premium";
+import { createContributorNotification } from "@/lib/contributorNotifications";
 
 export async function GET(request: NextRequest) {
   const session = await getBusinessSession();
@@ -34,6 +35,7 @@ export async function GET(request: NextRequest) {
           (SELECT COUNT(*)::int FROM creator_post_likes l WHERE l.post_id = p.id) AS like_count,
           (SELECT COUNT(*)::int FROM creator_post_comments c WHERE c.post_id = p.id) AS comment_count,
           (SELECT COUNT(*)::int FROM creator_post_reposts r WHERE r.post_id = p.id) AS repost_count,
+          (SELECT COUNT(*)::int FROM creator_post_views v WHERE v.post_id = p.id) AS view_count,
           EXISTS(SELECT 1 FROM creator_post_likes l WHERE l.post_id = p.id AND l.business_id = ${session.businessId}) AS liked,
           EXISTS(SELECT 1 FROM creator_post_reposts r WHERE r.post_id = p.id AND r.business_id = ${session.businessId}) AS reposted,
           EXISTS(SELECT 1 FROM creator_post_bookmarks bm WHERE bm.post_id = p.id AND bm.business_id = ${session.businessId}) AS bookmarked
@@ -49,7 +51,8 @@ export async function GET(request: NextRequest) {
         ORDER BY CASE WHEN ${feedTab} = 'popular' THEN (SELECT COUNT(*) FROM creator_post_likes l WHERE l.post_id = p.id) * 2 + (SELECT COUNT(*) FROM creator_post_views v WHERE v.post_id = p.id) END DESC NULLS LAST, p.created_at DESC LIMIT 30 OFFSET ${offset}`,
       sql`SELECT ends_at, is_permanent FROM contributor_premium_subscriptions WHERE business_id = ${session.businessId} AND status = 'active' AND starts_at <= NOW() AND (is_permanent = TRUE OR ends_at > NOW()) ORDER BY ends_at DESC LIMIT 1`,
     ]);
-    return NextResponse.json({ posts: posts.map((post) => ({ ...post, id: Number(post.id), user_id: post.user_id === null ? null : Number(post.user_id), business_id: post.business_id === null ? null : Number(post.business_id), is_business: Boolean(post.is_business), is_own: Boolean(post.is_own), is_premium: Boolean(post.is_premium), edited: new Date(post.updated_at).getTime() > new Date(post.created_at).getTime() + 1000, like_count: Number(post.like_count), comment_count: Number(post.comment_count), repost_count: Number(post.repost_count), liked: Boolean(post.liked), reposted: Boolean(post.reposted), bookmarked: Boolean(post.bookmarked), followed: Boolean(post.followed) })), premium: { active: Boolean(premium[0]), endsAt: premium[0]?.ends_at ?? null, permanent: Boolean(premium[0]?.is_permanent) }, hasMore: posts.length === 30 });
+    const summary = await sql`SELECT COUNT(*)::int AS post_count, COALESCE(SUM((SELECT COUNT(*) FROM creator_post_views v WHERE v.post_id = p.id)), 0)::int AS view_count, COALESCE(SUM((SELECT COUNT(*) FROM creator_post_likes l WHERE l.post_id = p.id)), 0)::int AS like_count, (SELECT COUNT(*)::int FROM creator_business_follows f WHERE f.business_id = ${session.businessId}) AS following_count FROM creator_posts p WHERE p.business_id = ${session.businessId}`;
+    return NextResponse.json({ business: { id: session.businessId, name: session.name || "Business" }, posts: posts.map((post) => ({ ...post, id: Number(post.id), user_id: post.user_id === null ? null : Number(post.user_id), business_id: post.business_id === null ? null : Number(post.business_id), is_business: Boolean(post.is_business), is_own: Boolean(post.is_own), is_premium: Boolean(post.is_premium), edited: new Date(post.updated_at).getTime() > new Date(post.created_at).getTime() + 1000, like_count: Number(post.like_count), view_count: Number(post.view_count), comment_count: Number(post.comment_count), repost_count: Number(post.repost_count), liked: Boolean(post.liked), reposted: Boolean(post.reposted), bookmarked: Boolean(post.bookmarked), followed: Boolean(post.followed) })), premium: { active: Boolean(premium[0]), endsAt: premium[0]?.ends_at ?? null, permanent: Boolean(premium[0]?.is_permanent) }, summary: { post_count: Number(summary[0]?.post_count ?? 0), view_count: Number(summary[0]?.view_count ?? 0), like_count: Number(summary[0]?.like_count ?? 0), following_count: Number(summary[0]?.following_count ?? 0) }, hasMore: posts.length === 30 });
   } catch (error) {
     console.error("Business Creator feed failed:", error);
     return NextResponse.json({ error: "Creator feed could not load right now." }, { status: 503 });
@@ -77,6 +80,7 @@ export async function POST(request: NextRequest) {
         else await sql`DELETE FROM creator_business_muted_users WHERE business_id = ${session.businessId} AND muted_user_id = ${creatorId}`;
       } else if (table === "follow") {
         await sql`INSERT INTO creator_business_follows (business_id, creator_id) VALUES (${session.businessId}, ${creatorId}) ON CONFLICT DO NOTHING`;
+        try { await createContributorNotification({ userId: creatorId, type: "growth_activity", title: "A business followed you", message: `${session.name || "A business"} followed your creator profile.`, href: "/creator", dedupeKey: `business-follow:${session.businessId}:${creatorId}` }); } catch (error) { console.error("Business follow notification failed:", error); }
       } else {
         await sql`INSERT INTO creator_business_muted_users (business_id, muted_user_id) VALUES (${session.businessId}, ${creatorId}) ON CONFLICT DO NOTHING`;
       }
@@ -98,6 +102,10 @@ export async function POST(request: NextRequest) {
       if (!Number.isSafeInteger(postId) || postId <= 0) return NextResponse.json({ error: "Post not found." }, { status: 400 });
       const post = await sql`SELECT id, user_id, business_id FROM creator_posts WHERE id = ${postId} LIMIT 1`;
       if (!post.length) return NextResponse.json({ error: "Post not found." }, { status: 404 });
+      if (action === "view") {
+        if (Number(post[0].business_id) !== session.businessId) await sql`INSERT INTO creator_post_views (post_id, viewer_id, business_id) VALUES (${postId}, NULL, ${session.businessId}) ON CONFLICT DO NOTHING`;
+        return NextResponse.json({ ok: true });
+      }
       if (action === "toggle_like" || action === "toggle_repost" || action === "toggle_bookmark") {
         const table = action === "toggle_like" ? "like" : action === "toggle_repost" ? "repost" : "bookmark";
         let existing: unknown[];
@@ -158,11 +166,11 @@ export async function PATCH(request: NextRequest) {
   const postId = Number(payload.postId);
   const body = typeof payload.body === "string" ? payload.body.trim() : "";
   if (!Number.isSafeInteger(postId) || postId <= 0) return NextResponse.json({ error: "Post not found." }, { status: 400 });
-  if (body.length < 1 || body.length > 1200) return NextResponse.json({ error: "Posts must contain 1 to 1,200 characters." }, { status: 400 });
+  if (!body || body.length > 1200) return NextResponse.json({ error: "Posts must contain 1 to 1,200 characters." }, { status: 400 });
   try {
     await ensureCreatorSchema();
     const rows = await sql`UPDATE creator_posts SET body = ${body}, updated_at = NOW() WHERE id = ${postId} AND business_id = ${session.businessId} RETURNING id`;
-    if (!rows.length) return NextResponse.json({ error: "You can only edit your own posts." }, { status: 404 });
+    if (!rows.length) return NextResponse.json({ error: "You can only edit your own business posts." }, { status: 404 });
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Business Creator post edit failed:", error);
@@ -178,7 +186,7 @@ export async function DELETE(request: NextRequest) {
   try {
     await ensureCreatorSchema();
     const rows = await sql`DELETE FROM creator_posts WHERE id = ${postId} AND business_id = ${session.businessId} RETURNING id`;
-    if (!rows.length) return NextResponse.json({ error: "You can only delete your own posts." }, { status: 404 });
+    if (!rows.length) return NextResponse.json({ error: "You can only delete your own business posts." }, { status: 404 });
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Business Creator post delete failed:", error);

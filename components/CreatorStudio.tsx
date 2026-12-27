@@ -6,7 +6,7 @@ import Image from "next/image";
 import { useAuth } from "@/lib/useAuth";
 import PremiumBadge from "@/components/PremiumBadge";
 
-type CreatorPost = { id: number; user_id: number | null; business_id?: number | null; is_business?: boolean; body: string; media_url?: string | null; media_type?: string | null; author_avatar_url?: string | null; created_at: string; updated_at: string; edited: boolean; author_name: string; is_premium: boolean; like_count: number; view_count: number; comment_count: number; repost_count: number; liked: boolean; reposted: boolean; bookmarked: boolean; followed: boolean };
+type CreatorPost = { id: number; user_id: number | null; business_id?: number | null; is_business?: boolean; is_own?: boolean; body: string; media_url?: string | null; media_type?: string | null; author_avatar_url?: string | null; created_at: string; updated_at: string; edited: boolean; author_name: string; is_premium: boolean; like_count: number; view_count: number; comment_count: number; repost_count: number; liked: boolean; reposted: boolean; bookmarked: boolean; followed: boolean };
 type CreatorComment = { id: number; post_id: number; user_id: number | null; business_id?: number | null; is_business?: boolean; body: string; created_at: string; author_name: string; author_avatar_url?: string | null; is_premium?: boolean; reaction_count: number; reacted: boolean };
 type Summary = { post_count: number; view_count: number; like_count: number; following_count: number };
 type FeedTab = "for-you" | "following" | "popular" | "saved";
@@ -31,8 +31,12 @@ function EngagementIcon({ name, active = false }: { name: "reply" | "repost" | "
   return <svg {...common}><path d="M14 5h5v5" /><path d="M19 5 10 14" /><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5" /></svg>;
 }
 
-export default function CreatorStudio() {
-  const { user } = useAuth();
+export default function CreatorStudio({ accountType = "contributor" }: { accountType?: "contributor" | "business" }) {
+  const { user } = useAuth(accountType === "contributor", accountType === "contributor");
+  const isBusiness = accountType === "business";
+  const api = isBusiness ? "/api/business/creator" : "/api/contributor/creator";
+  const [businessName, setBusinessName] = useState("Business");
+  const [businessPremium, setBusinessPremium] = useState(false);
   const [posts, setPosts] = useState<CreatorPost[]>([]);
   const [summary, setSummary] = useState<Summary>({ post_count: 0, view_count: 0, like_count: 0, following_count: 0 });
   const [body, setBody] = useState("");
@@ -60,21 +64,24 @@ export default function CreatorStudio() {
   }, []);
 
   const load = useCallback(async () => {
-    const response = await fetch(`/api/contributor/creator?tab=${tab}`, { cache: "no-store" }).catch(() => null);
+    const response = await fetch(`${api}?tab=${tab}`, { cache: "no-store" }).catch(() => null);
     if (!response) { setError("Creator feed could not connect. Check your connection and try again."); setLoading(false); return; }
+    if (response.status === 401 && isBusiness) { window.location.replace("/business/login"); return; }
     const data = await readJson(response);
     if (!response.ok) { setError(data.error || "Creator feed could not load."); setLoading(false); return; }
     setPosts(Array.isArray(data.posts) ? data.posts : []);
-    setCanPostMedia(Boolean(data.canPostMedia));
+    if (isBusiness && typeof data.business?.name === "string") setBusinessName(data.business.name);
+    setCanPostMedia(Boolean(isBusiness ? data.premium?.active : data.canPostMedia));
+    if (isBusiness) setBusinessPremium(Boolean(data.premium?.active));
     setSummary(data.summary ?? { post_count: 0, view_count: 0, like_count: 0, following_count: 0 });
     setHasMore(Boolean(data.hasMore));
     setError(""); setLoading(false);
-  }, [tab]);
+  }, [api, isBusiness, tab]);
 
   const loadMore = async () => {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
-    const response = await fetch(`/api/contributor/creator?tab=${tab}&offset=${posts.length}`, { cache: "no-store" }).catch(() => null);
+    const response = await fetch(`${api}?tab=${tab}&offset=${posts.length}`, { cache: "no-store" }).catch(() => null);
     const data = response ? await readJson(response) : {};
     if (!response?.ok) setError(data.error || "More posts could not load.");
     else {
@@ -85,7 +92,7 @@ export default function CreatorStudio() {
   };
 
   const loadComments = async (postId: number) => {
-    const response = await fetch(`/api/contributor/creator?postId=${postId}`, { cache: "no-store" }).catch(() => null);
+    const response = await fetch(`${api}?postId=${postId}`, { cache: "no-store" }).catch(() => null);
     const data = response ? await readJson(response) : {};
     if (!response?.ok) { setError(data.error || "Replies could not load."); return; }
     setCommentsByPost((current) => ({ ...current, [postId]: Array.isArray(data.comments) ? data.comments : [] }));
@@ -101,7 +108,7 @@ export default function CreatorStudio() {
     event.preventDefault();
     const content = (commentDrafts[postId] || "").trim();
     if (!content) return;
-    const response = await fetch("/api/contributor/creator", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "comment", postId, body: content }) }).catch(() => null);
+    const response = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "comment", postId, body: content }) }).catch(() => null);
     const data = response ? await readJson(response) : {};
     if (!response?.ok) { setError(data.error || "Your reply could not be sent."); return; }
     setCommentDrafts((current) => ({ ...current, [postId]: "" }));
@@ -112,28 +119,28 @@ export default function CreatorStudio() {
   const reactToComment = async (commentId: number, postId: number) => {
     const key = `comment-reaction:${commentId}`;
     setBusy(key); setError("");
-    const response = await fetch("/api/contributor/creator", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "toggle_comment_reaction", commentId }) }).catch(() => null);
+    const response = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "toggle_comment_reaction", commentId }) }).catch(() => null);
     const data = response ? await readJson(response) : {};
     setBusy(null);
     if (!response?.ok) { setError(data.error || "Your reaction could not be saved. Please try again."); return; }
     setCommentsByPost((current) => ({ ...current, [postId]: (current[postId] || []).map((comment) => comment.id === commentId ? { ...comment, reacted: Boolean(data.active), reaction_count: Number(data.reactionCount) || 0 } : comment) }));
   };
 
-  useEffect(() => { if (user) void load(); }, [user, load]);
+  useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    if (!user || typeof IntersectionObserver === "undefined") return;
+    if ((!user && !isBusiness) || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver((entries) => entries.forEach((entry) => {
       if (!entry.isIntersecting || entry.intersectionRatio < 0.5) return;
       const postId = Number((entry.target as HTMLElement).dataset.creatorPost);
       const post = posts.find((candidate) => candidate.id === postId);
-      if (!post || post.user_id === user.id || viewed.current.has(postId)) return;
+      if (!post || (isBusiness ? post.business_id != null : post.user_id === user?.id) || viewed.current.has(postId)) return;
       viewed.current.add(postId);
-      void fetch("/api/contributor/creator", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "view", postId }) }).catch(() => {});
+      void fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "view", postId }) }).catch(() => {});
       observer.unobserve(entry.target);
     }), { threshold: 0.5 });
     root.current?.querySelectorAll<HTMLElement>("[data-creator-post]").forEach((post) => observer.observe(post));
     return () => observer.disconnect();
-  }, [posts, user, tab, search]);
+  }, [api, isBusiness, posts, user, tab, search]);
   useEffect(() => {
     const postId = new URLSearchParams(window.location.search).get("post");
     if (!postId || !posts.some((post) => post.id === Number(postId))) return;
@@ -146,7 +153,7 @@ export default function CreatorStudio() {
     const previousLike = likePostId == null ? null : posts.find((post) => post.id === likePostId);
     if (previousLike) setPosts((current) => current.map((post) => post.id === likePostId ? { ...post, liked: !previousLike.liked, like_count: Math.max(0, post.like_count + (previousLike.liked ? -1 : 1)) } : post));
     setBusy(key); setError(""); setNotice("");
-    const response = await fetch("/api/contributor/creator", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).catch(() => null);
+    const response = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).catch(() => null);
     const data = response ? await readJson(response) : {};
     setBusy(null);
     if (!response?.ok) { if (previousLike) setPosts((current) => current.map((post) => post.id === likePostId ? previousLike : post)); setError(data.error || "That action could not be completed. Please try again."); return false; }
@@ -158,9 +165,10 @@ export default function CreatorStudio() {
       setPosts((current) => current.map((post) => post.id === Number(payload.postId) ? { ...post, reposted: Boolean(data.active), repost_count: Math.max(0, post.repost_count + (data.active ? 1 : -1)) } : post));
     } else if (payload.action === "toggle_bookmark") {
       setPosts((current) => current.map((post) => post.id === Number(payload.postId) ? { ...post, bookmarked: Boolean(data.active) } : post));
-    } else if (payload.action === "toggle_follow") {
+    } else if (payload.action === "toggle_follow" || payload.action === "toggle_follow_business") {
       const creatorId = Number(payload.creatorId);
-      setPosts((current) => current.map((post) => post.user_id === creatorId ? { ...post, followed: Boolean(data.followed) } : post));
+      const businessId = Number(payload.businessId);
+      setPosts((current) => current.map((post) => payload.action === "toggle_follow_business" ? post.business_id === businessId ? { ...post, followed: Boolean(data.followed) } : post : post.user_id === creatorId ? { ...post, followed: Boolean(data.followed) } : post));
       setSummary((current) => ({ ...current, following_count: Math.max(0, current.following_count + (data.followed ? 1 : -1)) }));
     } else if (payload.action === "toggle_mute") {
       const creatorId = Number(payload.creatorId);
@@ -175,9 +183,9 @@ export default function CreatorStudio() {
   const editPost = async () => {
     if (!editingPost) return;
     const body = editingPost.body.trim();
-    if (body.length < 3 || body.length > 1200) { setError("Posts must contain 3 to 1,200 characters."); return; }
+    if (body.length < (isBusiness ? 1 : 3) || body.length > 1200) { setError(isBusiness ? "Posts must contain 1 to 1,200 characters." : "Posts must contain 3 to 1,200 characters."); return; }
     setBusy(`edit:${editingPost.id}`);
-    const response = await fetch("/api/contributor/creator", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ postId: editingPost.id, body }) }).catch(() => null);
+    const response = await fetch(api, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ postId: editingPost.id, body }) }).catch(() => null);
     const data = response ? await readJson(response) : {};
     setBusy(null);
     if (!response?.ok) { setError(data.error || "Your post could not be updated."); return; }
@@ -188,20 +196,20 @@ export default function CreatorStudio() {
   const deletePost = async (postId: number) => {
     if (!window.confirm("Delete this post? Its replies and engagement records will also be removed.")) return;
     setBusy(`delete:${postId}`);
-    const response = await fetch(`/api/contributor/creator?postId=${postId}`, { method: "DELETE" }).catch(() => null);
+    const response = await fetch(`${api}?postId=${postId}`, { method: "DELETE" }).catch(() => null);
     const data = response ? await readJson(response) : {};
     setBusy(null);
     if (!response?.ok) { setError(data.error || "Your post could not be deleted."); return; }
     const removed = posts.find((post) => post.id === postId);
     setPosts((current) => current.filter((post) => post.id !== postId));
-    if (removed?.user_id === user?.id) setSummary((current) => ({ ...current, post_count: Math.max(0, current.post_count - 1) }));
+    if (isBusiness ? removed?.is_own : removed?.user_id === user?.id) setSummary((current) => ({ ...current, post_count: Math.max(0, current.post_count - 1) }));
     setActiveMenu(null); setNotice("Your post was deleted.");
   };
 
   const publish = async (event: FormEvent) => {
     event.preventDefault();
     const content = body.trim();
-    if (content.length < 3 && !media) { setError("Write a caption or attach a photo or video."); return; }
+    if (content.length < (isBusiness ? 1 : 3) && !media) { setError("Write a caption or attach a photo or video."); return; }
     if (await action({ action: "publish", body: content, mediaUrl: media?.url, mediaType: media?.type }, "publish")) { setBody(""); setMedia(null); setNotice("Your post is live in the creator feed."); }
   };
 
@@ -250,7 +258,7 @@ export default function CreatorStudio() {
 
   return (
     <main ref={root} className="page-body creatorPage">
-      <header className="creatorTopbar"><div className="creatorTitle"><span className="creatorBrandMark">Q</span><div><span className="creatorEyebrow">QEIXOVA COMMUNITY</span><h1>Home</h1></div></div><label className="creatorSearch"><span aria-hidden="true">⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search creator posts" aria-label="Search creator posts" /></label><Link className="creatorTopCta" style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--text)", textDecoration: "none" }} href="/messages" aria-label="Open contributor messages"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5.5h16v11H9l-5 3v-14Z" /><path d="M8 9h8M8 12.5h5" /></svg><span>Messages</span></Link><div className="creatorMobileTop"><button type="button" className="creatorMobileAvatar" aria-label="Open navigation menu" onClick={() => window.dispatchEvent(new Event("open-mobile-navigation"))}>{user?.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initials(user?.fullName || "Qeixova")}</button><Link href="/creator" className="creatorMobileBrand" aria-label="Qeixova home"><Image src="/qeixova-icon.png" alt="Qeixova" width={40} height={40} priority /></Link><button type="button" className="creatorMobilePost" onClick={() => { document.getElementById("creator-post-body")?.focus(); document.getElementById("creator-post-body")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>Post</button></div></header>
+      <header className="creatorTopbar"><div className="creatorTitle"><span className="creatorBrandMark">Q</span><div><span className="creatorEyebrow">QEIXOVA COMMUNITY</span><h1>Home</h1></div></div><label className="creatorSearch"><span aria-hidden="true">⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search creator posts" aria-label="Search creator posts" /></label><Link className="creatorTopCta" style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--text)", textDecoration: "none" }} href={isBusiness ? "/business/messages" : "/messages"} aria-label="Open messages"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5.5h16v11H9l-5 3v-14Z" /><path d="M8 9h8M8 12.5h5" /></svg><span>Messages</span></Link><div className="creatorMobileTop"><button type="button" className="creatorMobileAvatar" aria-label="Open navigation menu" onClick={() => window.dispatchEvent(new Event("open-mobile-navigation"))}>{isBusiness ? initials(businessName) : user?.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initials(user?.fullName || "Qeixova")}</button><Link href={isBusiness ? "/business/creator" : "/creator"} className="creatorMobileBrand" aria-label="Qeixova home"><Image src="/qeixova-icon.png" alt="Qeixova" width={40} height={40} priority /></Link><button type="button" className="creatorMobilePost" onClick={() => { document.getElementById("creator-post-body")?.focus(); document.getElementById("creator-post-body")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>Post</button></div></header>
 
       {error ? <div className="creatorAlert" role="alert">{error}<button type="button" onClick={() => setError("")} aria-label="Dismiss">×</button></div> : null}
       {notice ? <div className="creatorNotice" role="status"><span>{notice}</span>{mutedCreatorId ? <button type="button" className="undoMute" style={{ fontSize: 11, fontWeight: 800, textDecoration: "underline" }} onClick={() => void action({ action: "toggle_mute", creatorId: mutedCreatorId }, `mute:${mutedCreatorId}`)}>Undo</button> : null}<button type="button" onClick={() => { setNotice(""); setMutedCreatorId(null); }} aria-label="Dismiss">×</button></div> : null}
@@ -267,18 +275,19 @@ export default function CreatorStudio() {
           <div className="creatorMobileDiscovery"><strong>Creators to follow</strong><div>{suggestions.map((post) => <button type="button" key={post.user_id} onClick={() => void action({ action: "toggle_follow", creatorId: post.user_id }, `follow:${post.user_id}`)} disabled={busy === `follow:${post.user_id}`}><span className="creatorMobileDiscoveryAvatar">{post.author_avatar_url ? <img src={post.author_avatar_url} alt="" /> : initials(post.author_name)}</span><span><b>{post.author_name}{post.is_premium ? <PremiumBadge /> : null}</b><small>Follow creator</small></span><i>＋</i></button>)}</div></div>
 
           <form className="creatorComposer" onSubmit={publish}>
-              <Link href="/profile" className="creatorAvatar creatorAvatarLink current" aria-label="Open your profile">{user?.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initials(user?.fullName || "Qeixova")}</Link>
-            <div className="creatorComposeMain"><label className="srOnly" htmlFor="creator-post-body">What would you like to share?</label><textarea id="creator-post-body" value={body} maxLength={1200} onChange={(event) => setBody(event.target.value)} placeholder="What valuable idea would you like to share?" />{media ? <div className="creatorMediaPreview">{media.type === "image" ? <img src={media.url} alt="Selected post attachment" /> : <video src={media.url} controls aria-label="Selected post video" />}<span>{media.name}</span><button type="button" aria-label="Remove attachment" onClick={() => setMedia(null)}>×</button></div> : null}<div className="creatorComposeActions"><span>{body.length}/1,200</span>{canPostMedia ? <label className="creatorMediaPick">Photo/video<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={event => { chooseMedia(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label> : <Link className="creatorMediaPremium" href="/premium">Premium unlocks photo and video posts</Link>}<button type="submit" disabled={busy === "publish" || (body.trim().length < 3 && !media)}>{busy === "publish" ? "Posting…" : "Post"}</button></div></div>
+              {isBusiness ? <span className="creatorAvatar creatorAvatarLink current" aria-label={businessName}>{initials(businessName)}</span> : <Link href="/profile" className="creatorAvatar creatorAvatarLink current" aria-label="Open your profile">{user?.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initials(user?.fullName || "Qeixova")}</Link>}
+            <div className="creatorComposeMain"><label className="srOnly" htmlFor="creator-post-body">What would you like to share?</label><textarea id="creator-post-body" value={body} maxLength={isBusiness && !businessPremium ? 280 : 1200} onChange={(event) => setBody(event.target.value)} placeholder={isBusiness ? `Post as ${businessName}` : "What valuable idea would you like to share?"} />{media ? <div className="creatorMediaPreview">{media.type === "image" ? <img src={media.url} alt="Selected post attachment" /> : <video src={media.url} controls aria-label="Selected post video" />}<span>{media.name}</span><button type="button" aria-label="Remove attachment" onClick={() => setMedia(null)}>×</button></div> : null}<div className="creatorComposeActions"><span>{body.length}/{isBusiness && !businessPremium ? "280" : "1,200"}</span>{canPostMedia ? <label className="creatorMediaPick">Photo/video<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={event => { chooseMedia(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label> : <Link className="creatorMediaPremium" href={isBusiness ? "/business/premium" : "/premium"}>{isBusiness ? "Business Premium unlocks photo/video" : "Premium unlocks photo and video posts"}</Link>}<button type="submit" disabled={busy === "publish" || (body.trim().length < (isBusiness ? 1 : 3) && !media)}>{busy === "publish" ? "Posting…" : "Post"}</button></div></div>
           </form>
 
           <div className="creatorFeedLabel"><span>{tab === "for-you" ? "Growth Community" : tab === "following" ? "People you follow" : tab === "saved" ? "Your saved posts" : "Popular with contributors"}</span><span>{visiblePosts.length} posts</span></div>
-          {visiblePosts.length ? <><div className="creatorPostList">{visiblePosts.map((post) => <article className={`creatorPost${activeMenu === post.id ? " menuOpen" : ""}`} data-creator-post={post.id} id={`creator-post-${post.id}`} key={post.id}>
+          {loading && !visiblePosts.length ? <div className="creatorFeedLoading" role="status" aria-label="Loading Creator posts">{[0, 1, 2].map((item) => <article className="creatorFeedLoadingPost" key={item}><i/><div><b/><span/><span/><em/></div></article>)}<small>Loading posts…</small></div> : visiblePosts.length ? <><div className="creatorPostList">{visiblePosts.map((post) => <article className={`creatorPost${activeMenu === post.id ? " menuOpen" : ""}`} data-creator-post={post.id} id={`creator-post-${post.id}`} key={post.id}>
             {post.is_business ? <span className="creatorAvatar creatorPostAvatarLink" aria-label={`${post.author_name}, business`}>{initials(post.author_name)}</span> : <Link className="creatorAvatar creatorPostAvatarLink" href={post.user_id === user?.id ? "/profile" : `/profile/${post.user_id}`} aria-label={`Open ${post.author_name}'s profile`}>{post.author_avatar_url ? <img src={post.author_avatar_url} alt="" /> : initials(post.author_name)}</Link>}<div className="creatorPostContent">
               <header className="creatorPostHeader">{post.is_business ? <strong className="creatorPostAuthor">{post.author_name}</strong> : <Link className="creatorPostAuthor" href={post.user_id === user?.id ? "/profile" : `/profile/${post.user_id}`}>{post.author_name}{post.user_id === user?.id ? <em>You</em> : null}</Link>}{post.is_business ? <em>BUSINESS</em> : null}{post.is_premium ? <PremiumBadge /> : null}<span className="creatorPostHandle">{post.is_business ? "Business" : `@${post.author_name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 20) || "creator"}`}</span><span className="creatorPostDot">·</span><time dateTime={post.created_at}>{timeAgo(post.created_at)}</time><button type="button" className="creatorPostMenu" onClick={() => setActiveMenu((current) => current === post.id ? null : post.id)} aria-label="Post options" aria-expanded={activeMenu === post.id}><svg viewBox="0 0 8 16" aria-hidden="true"><circle cx="4" cy="3.5" r="1.3"/><circle cx="4" cy="8" r="1.3"/><circle cx="4" cy="12.5" r="1.3"/></svg></button></header>
-              {activeMenu === post.id ? <div className="creatorPostMenuPanel" role="menu">{post.user_id === user?.id ? <><button type="button" role="menuitem" onClick={() => { setEditingPost({ id: post.id, body: post.body }); setActiveMenu(null); }}>Edit post</button><button type="button" role="menuitem" className="deleteOption" disabled={busy === `delete:${post.id}`} onClick={() => void deletePost(post.id)}>Delete post</button></> : <><button type="button" role="menuitem" onClick={() => { setActiveMenu(null); void sharePost(post.id); }}>Copy post link</button>{!post.is_business && post.user_id ? <button type="button" role="menuitem" onClick={() => void action({ action: "toggle_mute", creatorId: post.user_id }, `mute:${post.user_id}`)}>Mute @{post.author_name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 20) || "contributor"}</button> : null}</>}</div> : null}
+              {activeMenu === post.id ? <div className="creatorPostMenuPanel" role="menu">{(isBusiness ? post.is_own : post.user_id === user?.id) ? <><button type="button" role="menuitem" onClick={() => { setEditingPost({ id: post.id, body: post.body }); setActiveMenu(null); }}>Edit post</button><button type="button" role="menuitem" className="deleteOption" disabled={busy === `delete:${post.id}`} onClick={() => void deletePost(post.id)}>Delete post</button></> : <><button type="button" role="menuitem" onClick={() => { setActiveMenu(null); void sharePost(post.id); }}>Copy post link</button>{!post.is_business && post.user_id ? <button type="button" role="menuitem" onClick={() => void action({ action: "toggle_mute", creatorId: post.user_id }, `mute:${post.user_id}`)}>Mute @{post.author_name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 20) || "contributor"}</button> : null}</>}</div> : null}
               {post.reposted ? <div className="creatorRepostNote"><EngagementIcon name="repost" /> You reposted</div> : null}
               {editingPost?.id === post.id ? <div className="creatorEditPost"><textarea aria-label="Edit post" maxLength={1200} value={editingPost.body} onChange={(event) => setEditingPost((current) => current ? { ...current, body: event.target.value } : null)} /><div><span>{editingPost.body.length}/1,200</span><button type="button" className="cancelEdit" onClick={() => setEditingPost(null)}>Cancel</button><button type="button" disabled={busy === `edit:${post.id}`} onClick={() => void editPost()}>{busy === `edit:${post.id}` ? "Saving…" : "Save"}</button></div></div> : post.body.trim() ? <p className="creatorPostBody">{post.body}{post.edited ? <small className="editedLabel"> · edited</small> : null}</p> : null}{post.media_url ? post.media_type === "video" ? <video className="creatorPostMedia" src={post.media_url} controls playsInline preload="metadata" aria-label="Post video" /> : <img className="creatorPostMedia" src={post.media_url} alt="Post attachment" /> : null}
               <footer className="creatorPostActions">
+                {!((isBusiness && post.is_business && post.is_own) || (!isBusiness && !post.is_business && post.user_id === user?.id)) && (isBusiness ? !post.is_business && post.user_id : post.is_business && post.business_id) ? <button type="button" className={`followButton${post.followed ? " following" : ""}`} onClick={() => void action(isBusiness ? { action: "toggle_follow", creatorId: post.user_id } : { action: "toggle_follow_business", businessId: post.business_id }, `follow-post:${post.id}`)}>{post.followed ? "Following" : isBusiness ? "Follow contributor" : "Follow business"}</button> : null}
                 <button type="button" className="replyAction" aria-label={`Reply to ${post.author_name}'s post`} aria-expanded={openComments.has(post.id)} onClick={() => toggleComments(post.id)}><EngagementIcon name="reply" /><b>{Number(post.comment_count).toLocaleString()}</b></button>
                 <button type="button" className={post.reposted ? "reposted" : ""} aria-label={post.reposted ? "Undo repost" : "Repost"} aria-pressed={post.reposted} disabled={busy === `repost:${post.id}`} onClick={() => void action({ action: "toggle_repost", postId: post.id }, `repost:${post.id}`)}><EngagementIcon name="repost" /><b>{Number(post.repost_count).toLocaleString()}</b></button>
                 <button type="button" disabled={busy === `like:${post.id}`} aria-label={post.liked ? "Unlike post" : "Like post"} aria-pressed={post.liked} className={post.liked ? "liked" : ""} onClick={() => void action({ action: "toggle_like", postId: post.id }, `like:${post.id}`)}><EngagementIcon name="like" active={post.liked} /><b>{Number(post.like_count).toLocaleString()}</b></button>
@@ -290,13 +299,13 @@ export default function CreatorStudio() {
                 {(commentsByPost[post.id] || []).map((comment) => <article className="creatorComment" key={comment.id}>{comment.is_business ? <span className="creatorCommentAvatar" aria-label={`${comment.author_name}, business`}>{comment.author_avatar_url ? <img src={comment.author_avatar_url} alt="" /> : initials(comment.author_name)}</span> : <Link className="creatorCommentAvatar" href={comment.user_id === user?.id ? "/profile" : `/profile/${comment.user_id}`} aria-label={`Open ${comment.author_name}'s profile`}>{comment.author_avatar_url ? <img src={comment.author_avatar_url} alt="" /> : initials(comment.author_name)}</Link>}<div><strong>{comment.author_name}{comment.is_business ? <em>BUSINESS</em> : null}{comment.is_premium ? <PremiumBadge /> : null}<time>{timeAgo(comment.created_at)}</time></strong><p>{comment.body}</p><button type="button" className={`creatorCommentReaction${comment.reacted ? " reacted" : ""}`} aria-label={comment.reacted ? "Remove reaction from comment" : "React to comment"} aria-pressed={comment.reacted} disabled={busy === `comment-reaction:${comment.id}`} onClick={() => void reactToComment(comment.id, post.id)}><EngagementIcon name="like" active={comment.reacted}/><span>{comment.reaction_count ? comment.reaction_count : "Like"}</span></button></div></article>)}
                 <form className="creatorReplyForm" onSubmit={(event) => void submitComment(event, post.id)}><Link className="creatorCommentAvatar current" href="/profile" aria-label="Open your profile">{user?.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initials(user?.fullName || "Q")}</Link><input aria-label="Write a reply" placeholder="Post your reply" maxLength={500} value={commentDrafts[post.id] || ""} onChange={(event) => setCommentDrafts((current) => ({ ...current, [post.id]: event.target.value }))} /><button type="submit" disabled={!(commentDrafts[post.id] || "").trim()}>Reply</button></form>
               </section> : null}
-            </div></article>)}</div>{hasMore && tab !== "saved" ? <div className="creatorLoadMore"><button type="button" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? "Loading…" : "Load more posts"}</button></div> : null}</> : !loading ? <div className="creatorEmpty"><span>✦</span><strong>{tab === "following" ? "Your following feed is ready for creators" : tab === "saved" ? "No saved posts yet" : search ? "No matching posts" : "Your creator feed starts here"}</strong><p>{tab === "following" ? "Follow a contributor from For you to see their posts here." : tab === "saved" ? "Bookmark posts you want to come back to." : search ? "Try another name or search term." : "Share the first useful post and invite the community into the conversation."}</p>{tab !== "for-you" ? <button type="button" onClick={() => setTab("for-you")}>Explore posts</button> : null}</div> : null}
+            </div></article>)}</div>{hasMore && tab !== "saved" ? <div className="creatorLoadMore"><button type="button" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? "Loading…" : "Load more posts"}</button></div> : null}</> : <div className="creatorEmpty"><span>✦</span><strong>{tab === "following" ? "Your following feed is ready for creators" : tab === "saved" ? "No saved posts yet" : search ? "No matching posts" : "Your creator feed starts here"}</strong><p>{tab === "following" ? "Follow a contributor from For you to see their posts here." : tab === "saved" ? "Bookmark posts you want to come back to." : search ? "Try another name or search term." : "Share the first useful post and invite the community into the conversation."}</p>{tab !== "for-you" ? <button type="button" onClick={() => setTab("for-you")}>Explore posts</button> : null}</div>}
         </section>
 
         <aside className="creatorRail" aria-label="Creator overview">
-          <section className="creatorProfileCard"><div className="creatorProfileCover" /><div className="creatorProfileRow"><Link href="/profile" className="creatorAvatar creatorAvatarLink current" aria-label="Open your profile">{user?.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initials(user?.fullName || "Qeixova")}</Link><Link href="/profile" className="creatorProfileEdit" style={{ display: "flex", alignItems: "center", gap: 5, color: "var(--text)", textDecoration: "none" }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L19.7 7.8a2.6 2.6 0 0 0-3.6-3.6L4 16.5Z" /><path d="m14.8 5.5 3.7 3.7" /></svg>Edit profile</Link></div><strong>{user?.fullName || "Creator"}{user?.isPremium ? <PremiumBadge /> : null}</strong><span className="creatorProfileHandle">@{(user?.fullName || "creator").toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 20)}</span><p>Share what you know. Help other contributors grow.</p><div className="creatorProfileStats"><span><b>{Number(summary.post_count).toLocaleString()}</b> Posts</span><span><b>{Number(summary.following_count).toLocaleString()}</b> Following</span></div></section>
+          <section className="creatorProfileCard"><div className="creatorProfileCover" /><div className="creatorProfileRow">{isBusiness ? <span className="creatorAvatar creatorAvatarLink current" aria-label={businessName}>{initials(businessName)}</span> : <Link href="/profile" className="creatorAvatar creatorAvatarLink current" aria-label="Open your profile">{user?.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initials(user?.fullName || "Qeixova")}</Link>}<Link href={isBusiness ? "/business/profile" : "/profile"} className="creatorProfileEdit" style={{ display: "flex", alignItems: "center", gap: 5, color: "var(--text)", textDecoration: "none" }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L19.7 7.8a2.6 2.6 0 0 0-3.6-3.6L4 16.5Z" /><path d="m14.8 5.5 3.7 3.7" /></svg>Edit profile</Link></div><strong>{isBusiness ? businessName : user?.fullName || "Creator"}{(isBusiness ? businessPremium : user?.isPremium) ? <PremiumBadge /> : null}</strong><span className="creatorProfileHandle">{isBusiness ? "Business account" : `@${(user?.fullName || "creator").toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 20)}`}</span><p>{isBusiness ? "Share updates and connect with the Qeixova community." : "Share what you know. Help other contributors grow."}</p><div className="creatorProfileStats"><span><b>{Number(summary.post_count).toLocaleString()}</b> Posts</span><span><b>{Number(summary.following_count).toLocaleString()}</b> Following</span></div></section>
 
-          <section className="creatorRailCard"><div className="creatorRailHeading"><h2>Your performance</h2><span>↗</span></div><div className="creatorMetric"><span>Unique views</span><strong>{Number(summary.view_count).toLocaleString()}</strong></div><div className="creatorMetric"><span>Likes received</span><strong>{Number(summary.like_count).toLocaleString()}</strong></div><div className="creatorMetric"><span>Published posts</span><strong>{Number(summary.post_count).toLocaleString()}</strong></div><Link href="/wallet" className="creatorRewardLink" style={{ display: "flex", alignItems: "center", gap: 8, color: "#28764a", textDecoration: "none" }}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 9h18M16 14h2" /></svg><span>View your wallet</span><span className="creatorLinkArrow" aria-hidden="true">↗</span></Link></section>
+          <section className="creatorRailCard"><div className="creatorRailHeading"><h2>Your performance</h2><span>↗</span></div><div className="creatorMetric"><span>Unique views</span><strong>{Number(summary.view_count).toLocaleString()}</strong></div><div className="creatorMetric"><span>Likes received</span><strong>{Number(summary.like_count).toLocaleString()}</strong></div><div className="creatorMetric"><span>Published posts</span><strong>{Number(summary.post_count).toLocaleString()}</strong></div><Link href={isBusiness ? "/business/wallet" : "/wallet"} className="creatorRewardLink" style={{ display: "flex", alignItems: "center", gap: 8, color: "#28764a", textDecoration: "none" }}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 9h18M16 14h2" /></svg><span>{isBusiness ? "View business wallet" : "View your wallet"}</span><span className="creatorLinkArrow" aria-hidden="true">↗</span></Link></section>
 
           <section className="creatorRailCard rewardCard"><span className="creatorEyebrow">CREATOR PROGRAM</span><h2>Build your presence.</h2><p>Views and likes from verified contributors are recorded for each post.</p><div className="creatorSetupLine"><i /> Reward rules are being prepared</div><small>QLT rewards will appear here when eligibility and rates are configured.</small></section>
 

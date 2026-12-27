@@ -27,6 +27,11 @@ export async function ensureContributorPushSubscriptionsTable() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`ALTER TABLE contributor_push_subscriptions ALTER COLUMN user_id DROP NOT NULL`;
+  await sql`ALTER TABLE contributor_push_subscriptions ADD COLUMN IF NOT EXISTS business_id INT REFERENCES businesses(id) ON DELETE CASCADE`;
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS contributor_push_subscriptions_user_endpoint_unique ON contributor_push_subscriptions(user_id, endpoint) WHERE user_id IS NOT NULL`;
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS contributor_push_subscriptions_business_endpoint_unique ON contributor_push_subscriptions(business_id, endpoint) WHERE business_id IS NOT NULL`;
+  await sql`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='contributor_push_subscriptions_actor_check' AND conrelid='contributor_push_subscriptions'::regclass) THEN ALTER TABLE contributor_push_subscriptions ADD CONSTRAINT contributor_push_subscriptions_actor_check CHECK ((user_id IS NOT NULL AND business_id IS NULL) OR (user_id IS NULL AND business_id IS NOT NULL)); END IF; END $$`;
   await sql`CREATE INDEX IF NOT EXISTS contributor_push_subscriptions_user_idx ON contributor_push_subscriptions(user_id)`;
 }
 
@@ -44,11 +49,35 @@ export async function removeContributorPushSubscription(userId: number, endpoint
   await sql`DELETE FROM contributor_push_subscriptions WHERE user_id = ${userId} AND endpoint = ${endpoint}`;
 }
 
+export async function saveBusinessPushSubscription(businessId: number, subscription: ContributorPushSubscription) {
+  await ensureContributorPushSubscriptionsTable();
+  await sql`
+    INSERT INTO contributor_push_subscriptions (user_id, business_id, endpoint, subscription)
+    VALUES (NULL, ${businessId}, ${subscription.endpoint}, ${JSON.stringify(subscription)}::jsonb)
+    ON CONFLICT (endpoint) DO UPDATE SET user_id = NULL, business_id = EXCLUDED.business_id, subscription = EXCLUDED.subscription, updated_at = NOW()
+  `;
+}
+
+export async function removeBusinessPushSubscription(businessId: number, endpoint: string) {
+  await ensureContributorPushSubscriptionsTable();
+  await sql`DELETE FROM contributor_push_subscriptions WHERE business_id = ${businessId} AND endpoint = ${endpoint}`;
+}
+
 export async function sendContributorPush(userId: number, payload: ContributorPushPayload) {
+  return sendCreatorPush("contributor", userId, payload);
+}
+
+export async function sendBusinessPush(businessId: number, payload: ContributorPushPayload) {
+  return sendCreatorPush("business", businessId, payload);
+}
+
+async function sendCreatorPush(actorType: "contributor" | "business", actorId: number, payload: ContributorPushPayload) {
   if (!isWebPushConfigured()) return;
   try {
     await ensureContributorPushSubscriptionsTable();
-    const rows = await sql`SELECT endpoint, subscription FROM contributor_push_subscriptions WHERE user_id = ${userId}`;
+    const rows = actorType === "business"
+      ? await sql`SELECT endpoint, subscription FROM contributor_push_subscriptions WHERE business_id = ${actorId}`
+      : await sql`SELECT endpoint, subscription FROM contributor_push_subscriptions WHERE user_id = ${actorId}`;
     if (!rows.length) return;
     setVapidDetails(process.env.VAPID_SUBJECT?.trim() || "mailto:support@qeixova.com", getVapidPublicKey(), process.env.VAPID_PRIVATE_KEY!.trim());
     await Promise.allSettled(rows.map(async (row) => {
@@ -56,7 +85,10 @@ export async function sendContributorPush(userId: number, payload: ContributorPu
         await sendNotification(row.subscription as ContributorPushSubscription, JSON.stringify(payload), { TTL: 60, urgency: "high" });
       } catch (error) {
         const statusCode = (error as { statusCode?: number }).statusCode;
-        if (statusCode === 404 || statusCode === 410) await removeContributorPushSubscription(userId, String(row.endpoint));
+        if (statusCode === 404 || statusCode === 410) {
+          if (actorType === "business") await removeBusinessPushSubscription(actorId, String(row.endpoint));
+          else await removeContributorPushSubscription(actorId, String(row.endpoint));
+        }
         else console.error("Contributor push delivery failed:", error);
       }
     }));

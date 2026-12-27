@@ -1,5 +1,6 @@
-import BusinessCreatorFeed from "@/components/BusinessCreatorFeed";
+import CreatorStudio from "@/components/CreatorStudio";
+import BusinessBottomNav from "@/components/BusinessBottomNav";
 
 export default function BusinessCreatorPage() {
-  return <BusinessCreatorFeed />;
+  return <><CreatorStudio accountType="business" /><BusinessBottomNav /></>;
 }

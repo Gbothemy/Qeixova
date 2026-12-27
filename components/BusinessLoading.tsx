@@ -3,8 +3,6 @@ type BusinessLoadingProps = {
   detail?: string;
 };
 
-// Keep this fallback visually empty so business route transitions do not
-// replace the page with a full-screen loading screen.
-export default function BusinessLoading(_props: BusinessLoadingProps) {
-  return null;
+export default function BusinessLoading({ title = "Loading your business space", detail = "Preparing your workspace." }: BusinessLoadingProps) {
+  return <main className="accountLoadingPage businessAccountLoading" role="status" aria-live="polite" aria-busy="true"><div className="accountLoadingBrand">Qeixova <span>BUSINESS</span></div><div className="accountLoadingHeading"><i /><div><b>{title}</b><span>{detail}</span></div></div><div className="accountLoadingCards"><i /><i /><i /></div><div className="accountLoadingPanel"><i /><i /><i /><i /></div></main>;
 }

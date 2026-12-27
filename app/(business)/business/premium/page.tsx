@@ -1,5 +1,5 @@
-import BusinessPremiumPage from "@/components/BusinessPremiumPage";
+import PremiumMembershipPage from "@/components/PremiumMembershipPage";
 
 export default function BusinessPremiumRoute() {
-  return <BusinessPremiumPage />;
+  return <PremiumMembershipPage accountType="business" />;
 }

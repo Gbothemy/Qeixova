@@ -12,7 +12,6 @@ import {
   ensureUniversalCampaignTables,
 } from "@/lib/universalCampaignEngine";
 import { canonicalizeInterests } from "@/lib/interestTaxonomy";
-import { expireElapsedMissions } from "@/lib/missionExpiry";
 import { ensureBusinessCampaignHistory, recordBusinessCampaignEvent } from "@/lib/businessCampaignHistory";
 import { getCampaignDataConfig, estimateVideoDataAllowance, MANUAL_VIDEO_SIZE_BANDS } from "@/lib/campaignDataAllowance";
 import type { VideoCampaignActivity, VideoManualSizeBand } from "@/lib/campaignVideoPricing";
@@ -29,7 +28,6 @@ export async function GET(req: NextRequest) {
   const offset = (page - 1) * pageSize;
   const searchLike = `%${search}%`;
   const statusLike = status === "active" ? "active" : status;
-  await expireElapsedMissions();
   await ensureBusinessCampaignHistory();
 
   const [tasks, countRows] = await Promise.all([sql`
@@ -77,6 +75,10 @@ export async function POST(req: NextRequest) {
   } = await req.json();
   const submittedMetadata = campaign_metadata && typeof campaign_metadata === "object" ? campaign_metadata as Record<string, unknown> : {};
   const contentType = typeof submittedMetadata.contentType === "string" ? submittedMetadata.contentType : "";
+  const isCommunityCampaign = `${String(category ?? "")} ${String(campaign_goal ?? "")} ${String(submittedMetadata.bundleId ?? "")}`.toLowerCase().includes("community");
+  if (isCommunityCampaign && !await platformFeatureEnabled("community")) {
+    return NextResponse.json({ error: "Community campaigns are temporarily unavailable." }, { status: 503 });
+  }
   const requestedDurationDays = typeof duration === "string" ? Number(duration.match(/^(\d+)\s+days?$/i)?.[1]) : Number.NaN;
   const targetCount = Number(target_completion_count);
   if (!Number.isInteger(requestedDurationDays) || requestedDurationDays < 1 || requestedDurationDays > 365) {

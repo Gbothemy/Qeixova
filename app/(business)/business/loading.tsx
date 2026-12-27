@@ -1,3 +1,5 @@
+import BusinessLoading from "@/components/BusinessLoading";
+
 export default function Loading() {
-  return null;
+  return <BusinessLoading />;
 }
