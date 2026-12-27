@@ -105,7 +105,7 @@ export async function GET() {
       sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS country TEXT NOT NULL DEFAULT 'Nigeria'`,
     ]);
     // Get user profile + level info for targeting and cap enforcement
-    const userRows = await sql`
+    const [userRows, communityEnabled, awarenessApproved, premiumActive] = await Promise.all([sql`
       SELECT u.profession, u.interests, u.platforms, u.age_range, u.gender,
              COALESCE(u.country, 'Nigeria') AS country, u.state,
              u.xp, u.trust_score, u.daily_earned, u.daily_reset_at,
@@ -114,24 +114,23 @@ export async function GET() {
       FROM users u
       LEFT JOIN levels l ON l.id = u.level_id
       WHERE u.id = ${session.userId}
-    `;
+    `, platformFeatureEnabled("community"), hasApprovedAwarenessMission(session.userId), hasActivePremium(session.userId)]);
     const user = userRows[0] ?? {};
-    const communityEnabled = await platformFeatureEnabled("community");
-    const awarenessApproved = await hasApprovedAwarenessMission(session.userId);
 
     // Reset daily cap if new day
     const today = new Date().toISOString().split("T")[0];
+    let dailyResetPromise: Promise<unknown> = Promise.resolve();
     if (user.daily_reset_at && new Date(user.daily_reset_at).toISOString().split("T")[0] < today) {
-      await sql`UPDATE users SET daily_earned = 0, daily_reset_at = ${today} WHERE id = ${session.userId}`;
+      dailyResetPromise = sql`UPDATE users SET daily_earned = 0, daily_reset_at = ${today} WHERE id = ${session.userId}`;
       user.daily_earned = 0;
     }
 
     const userLevelNum = Math.max(1, displayLevel(user.level_number));
     const allowedMissionTypes = getAllowedMissionTypes(user.unlock_features);
-    if (await hasActivePremium(session.userId)) allowedMissionTypes.add("premium");
+    if (premiumActive) allowedMissionTypes.add("premium");
 
     // Fetch active missions with completion status
-    const tasks = await sql`
+    const tasksPromise = sql`
       SELECT
         t.id, t.title, t.category, t.reward, t.duration, t.mission_key,
         COALESCE(t.qlt_bonus, 0) AS qlt_bonus,
@@ -208,6 +207,7 @@ export async function GET() {
         AND (${communityEnabled} OR lower(COALESCE(t.category, '') || ' ' || COALESCE(t.campaign_goal, '') || ' ' || COALESCE(t.campaign_metadata->>'bundleId', '')) NOT LIKE '%community%')
       ORDER BY t.reward DESC
     `;
+    const [tasks] = await Promise.all([tasksPromise, dailyResetPromise]);
 
     const dailyEarned = Number(user.daily_earned ?? 0);
     const dailyCap = Number(user.daily_cap_qlt ?? 5000);

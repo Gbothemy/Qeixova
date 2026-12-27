@@ -1,15 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBusinessSession } from "@/lib/businessAuth";
+import { getBusinessSession, getBusinessSessionIdentity, isBusinessSessionActive } from "@/lib/businessAuth";
 import { ensureCreatorSchema } from "@/lib/contributorFeatures";
 import { sql } from "@/lib/db";
 import { ensureBusinessPremiumSchema } from "@/lib/premium";
 import { createContributorNotification } from "@/lib/contributorNotifications";
 
 export async function GET(request: NextRequest) {
-  const session = await getBusinessSession();
+  const session = await getBusinessSessionIdentity();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    await Promise.all([ensureCreatorSchema(), ensureBusinessPremiumSchema()]);
+    const [sessionActive] = await Promise.all([
+      isBusinessSessionActive(session),
+      Promise.all([ensureCreatorSchema(), ensureBusinessPremiumSchema()]),
+    ]);
+    if (!sessionActive) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const requestedPostId = Number(request.nextUrl.searchParams.get("postId"));
     if (Number.isSafeInteger(requestedPostId) && requestedPostId > 0) {
       const comments = await sql`SELECT c.id, c.post_id, c.body, c.created_at, c.user_id, c.business_id,

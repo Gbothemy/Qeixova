@@ -69,9 +69,10 @@ async function createAwarenessMission() {
   // fields used by this platform-owned mission exist before inserting it.
   await ensureUniversalCampaignTaskColumns();
   await ensureCompletionAttemptSchema();
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS mission_key TEXT`;
-  await sql`CREATE UNIQUE INDEX IF NOT EXISTS tasks_mission_key_unique_idx ON tasks (mission_key) WHERE mission_key IS NOT NULL`;
-  const rows = await sql`
+  const [, , rows] = await sql.transaction([
+    sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS mission_key TEXT`,
+    sql`CREATE UNIQUE INDEX IF NOT EXISTS tasks_mission_key_unique_idx ON tasks (mission_key) WHERE mission_key IS NOT NULL`,
+    sql`
     INSERT INTO tasks (
       mission_key, title, category, reward, duration, icon, color,
       instructions, steps, proof_type, proof_label, max_screenshots,
@@ -132,7 +133,8 @@ async function createAwarenessMission() {
       expires_at = NULL,
       is_active = TRUE, task_status = 'active', campaign_status = 'live'
     RETURNING id
-  `;
+    `,
+  ]);
   return Number(rows[0].id);
 }
 

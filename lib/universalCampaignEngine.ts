@@ -379,35 +379,43 @@ export function buildCampaignEngineMetadata(input: EngineInput) {
   };
 }
 
-export async function ensureUniversalCampaignTaskColumns() {
+let universalTaskColumnsReady: Promise<void> | null = null;
+
+export function ensureUniversalCampaignTaskColumns() {
+  if (!universalTaskColumnsReady) universalTaskColumnsReady = (async () => {
+  const universalTaskColumnQueries = [];
   // These columns are used by growth partner mission discovery as well as
   // business campaigns. Keep this migration here so a new registration never
   // depends on an administrator having run a separate legacy migration.
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS task_status TEXT NOT NULL DEFAULT 'active'`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS mission_type TEXT NOT NULL DEFAULT 'engagement'`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS min_level INTEGER NOT NULL DEFAULT 1`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS xp_reward INTEGER NOT NULL DEFAULT 0`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS qlt_bonus INTEGER NOT NULL DEFAULT 0`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS campaign_status TEXT NOT NULL DEFAULT 'pending_review'`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS campaign_goal TEXT NOT NULL DEFAULT ''`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS campaign_pricing JSONB NOT NULL DEFAULT '{}'::jsonb`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS campaign_metadata JSONB NOT NULL DEFAULT '{}'::jsonb`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_professions TEXT[] NOT NULL DEFAULT '{}'`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_interests TEXT[] NOT NULL DEFAULT '{}'`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_platforms TEXT[] NOT NULL DEFAULT '{}'`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_age_ranges TEXT[] NOT NULL DEFAULT '{}'`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_genders TEXT[] NOT NULL DEFAULT '{}'`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_countries TEXT[] NOT NULL DEFAULT '{}'`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_states TEXT[] NOT NULL DEFAULT '{}'`;
+  universalTaskColumnQueries.push(sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS task_status TEXT NOT NULL DEFAULT 'active'`);
+  universalTaskColumnQueries.push(sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS mission_type TEXT NOT NULL DEFAULT 'engagement'`);
+  universalTaskColumnQueries.push(sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS min_level INTEGER NOT NULL DEFAULT 1`);
+  universalTaskColumnQueries.push(sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS xp_reward INTEGER NOT NULL DEFAULT 0`);
+  universalTaskColumnQueries.push(sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS qlt_bonus INTEGER NOT NULL DEFAULT 0`);
+  universalTaskColumnQueries.push(sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS campaign_status TEXT NOT NULL DEFAULT 'pending_review'`);
+  universalTaskColumnQueries.push(sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS campaign_goal TEXT NOT NULL DEFAULT ''`);
+  universalTaskColumnQueries.push(sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS campaign_pricing JSONB NOT NULL DEFAULT '{}'::jsonb`);
+  universalTaskColumnQueries.push(sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS campaign_metadata JSONB NOT NULL DEFAULT '{}'::jsonb`);
+  universalTaskColumnQueries.push(sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_professions TEXT[] NOT NULL DEFAULT '{}'`);
+  universalTaskColumnQueries.push(sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_interests TEXT[] NOT NULL DEFAULT '{}'`);
+  universalTaskColumnQueries.push(sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_platforms TEXT[] NOT NULL DEFAULT '{}'`);
+  universalTaskColumnQueries.push(sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_age_ranges TEXT[] NOT NULL DEFAULT '{}'`);
+  universalTaskColumnQueries.push(sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_genders TEXT[] NOT NULL DEFAULT '{}'`);
+  universalTaskColumnQueries.push(sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_countries TEXT[] NOT NULL DEFAULT '{}'`);
+  universalTaskColumnQueries.push(sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_states TEXT[] NOT NULL DEFAULT '{}'`);
+  await sql.transaction(universalTaskColumnQueries);
   await ensureMissionExpiryColumns();
+  })().catch((error) => { universalTaskColumnsReady = null; throw error; });
+  return universalTaskColumnsReady;
 }
 
 let universalCampaignSetupPromise:Promise<void>|null=null;
 
 async function setupUniversalCampaignTables() {
   await ensureUniversalCampaignTaskColumns();
+  const campaignSetupQueries = [];
 
-  await sql`
+  campaignSetupQueries.push(sql`
     CREATE TABLE IF NOT EXISTS campaigns (
       id SERIAL PRIMARY KEY,
       task_id INTEGER UNIQUE REFERENCES tasks(id) ON DELETE CASCADE,
@@ -437,9 +445,9 @@ async function setupUniversalCampaignTables() {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )
-  `;
+  `);
 
-  await sql`
+  campaignSetupQueries.push(sql`
     CREATE TABLE IF NOT EXISTS campaign_actions (
       id SERIAL PRIMARY KEY,
       campaign_id INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
@@ -456,9 +464,9 @@ async function setupUniversalCampaignTables() {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )
-  `;
+  `);
 
-  await sql`
+  campaignSetupQueries.push(sql`
     CREATE TABLE IF NOT EXISTS campaign_platforms (
       id SERIAL PRIMARY KEY,
       campaign_id INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
@@ -472,9 +480,9 @@ async function setupUniversalCampaignTables() {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )
-  `;
+  `);
 
-  await sql`
+  campaignSetupQueries.push(sql`
     CREATE TABLE IF NOT EXISTS campaign_targeting (
       id SERIAL PRIMARY KEY,
       campaign_id INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
@@ -490,10 +498,10 @@ async function setupUniversalCampaignTables() {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )
-  `;
-  await sql`ALTER TABLE campaign_targeting ADD COLUMN IF NOT EXISTS country JSONB NOT NULL DEFAULT '[]'::jsonb`;
+  `);
+  campaignSetupQueries.push(sql`ALTER TABLE campaign_targeting ADD COLUMN IF NOT EXISTS country JSONB NOT NULL DEFAULT '[]'::jsonb`);
 
-  await sql`
+  campaignSetupQueries.push(sql`
     CREATE TABLE IF NOT EXISTS campaign_verification_rules (
       id SERIAL PRIMARY KEY,
       campaign_id INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
@@ -507,9 +515,9 @@ async function setupUniversalCampaignTables() {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )
-  `;
+  `);
 
-  await sql`
+  campaignSetupQueries.push(sql`
     CREATE TABLE IF NOT EXISTS campaign_timers (
       id SERIAL PRIMARY KEY,
       campaign_id INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
@@ -524,9 +532,9 @@ async function setupUniversalCampaignTables() {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )
-  `;
+  `);
 
-  await sql`
+  campaignSetupQueries.push(sql`
     CREATE TABLE IF NOT EXISTS campaign_claims (
       id SERIAL PRIMARY KEY,
       campaign_id INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
@@ -540,9 +548,9 @@ async function setupUniversalCampaignTables() {
       updated_at TIMESTAMPTZ DEFAULT NOW(),
       UNIQUE(campaign_id, contributor_id)
     )
-  `;
+  `);
 
-  await sql`
+  campaignSetupQueries.push(sql`
     CREATE TABLE IF NOT EXISTS campaign_submissions (
       id SERIAL PRIMARY KEY,
       campaign_id INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
@@ -559,9 +567,9 @@ async function setupUniversalCampaignTables() {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )
-  `;
+  `);
 
-  await sql`
+  campaignSetupQueries.push(sql`
     CREATE TABLE IF NOT EXISTS campaign_proofs (
       id SERIAL PRIMARY KEY,
       submission_id INTEGER NOT NULL REFERENCES campaign_submissions(id) ON DELETE CASCADE,
@@ -574,9 +582,9 @@ async function setupUniversalCampaignTables() {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )
-  `;
+  `);
 
-  await sql`
+  campaignSetupQueries.push(sql`
     CREATE TABLE IF NOT EXISTS campaign_wallets (
       id SERIAL PRIMARY KEY,
       campaign_id INTEGER UNIQUE NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
@@ -590,9 +598,9 @@ async function setupUniversalCampaignTables() {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )
-  `;
+  `);
 
-  await sql`
+  campaignSetupQueries.push(sql`
     CREATE TABLE IF NOT EXISTS campaign_transactions (
       id SERIAL PRIMARY KEY,
       campaign_id INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
@@ -604,9 +612,9 @@ async function setupUniversalCampaignTables() {
       metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
-  `;
+  `);
 
-  await sql`
+  campaignSetupQueries.push(sql`
     CREATE TABLE IF NOT EXISTS campaign_templates (
       id SERIAL PRIMARY KEY,
       template_key TEXT UNIQUE NOT NULL,
@@ -622,9 +630,9 @@ async function setupUniversalCampaignTables() {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )
-  `;
+  `);
 
-  await sql`
+  campaignSetupQueries.push(sql`
     CREATE TABLE IF NOT EXISTS campaign_disputes (
       id SERIAL PRIMARY KEY,
       campaign_id INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
@@ -636,9 +644,9 @@ async function setupUniversalCampaignTables() {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )
-  `;
+  `);
 
-  await sql`
+  campaignSetupQueries.push(sql`
     CREATE TABLE IF NOT EXISTS campaign_notifications (
       id SERIAL PRIMARY KEY,
       campaign_id INTEGER REFERENCES campaigns(id) ON DELETE CASCADE,
@@ -651,20 +659,20 @@ async function setupUniversalCampaignTables() {
       read_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
-  `;
+  `);
 
-  await sql`CREATE INDEX IF NOT EXISTS idx_campaigns_business_id ON campaigns(business_id)`;
-  await sql`CREATE INDEX IF NOT EXISTS idx_campaigns_status ON campaigns(status, end_date)`;
-  await sql`CREATE INDEX IF NOT EXISTS idx_tasks_mission_discovery ON tasks(campaign_status, task_status, expires_at)`;
-  await sql`CREATE INDEX IF NOT EXISTS idx_tasks_target_interests ON tasks USING GIN(target_interests)`;
-  await sql`CREATE INDEX IF NOT EXISTS idx_tasks_target_states ON tasks USING GIN(target_states)`;
-  await sql`CREATE INDEX IF NOT EXISTS idx_tasks_target_countries ON tasks USING GIN(target_countries)`;
-  await sql`CREATE INDEX IF NOT EXISTS idx_campaigns_status ON campaigns(status)`;
-  await sql`CREATE INDEX IF NOT EXISTS idx_campaign_actions_campaign_id ON campaign_actions(campaign_id)`;
-  await sql`CREATE INDEX IF NOT EXISTS idx_campaign_claims_campaign_id ON campaign_claims(campaign_id)`;
-  await sql`CREATE INDEX IF NOT EXISTS idx_campaign_submissions_campaign_id ON campaign_submissions(campaign_id)`;
-  await sql`CREATE INDEX IF NOT EXISTS idx_campaign_disputes_campaign_id ON campaign_disputes(campaign_id)`;
-  await sql`CREATE INDEX IF NOT EXISTS idx_campaign_notifications_recipient ON campaign_notifications(recipient_type, recipient_id)`;
+  campaignSetupQueries.push(sql`CREATE INDEX IF NOT EXISTS idx_campaigns_business_id ON campaigns(business_id)`);
+  campaignSetupQueries.push(sql`CREATE INDEX IF NOT EXISTS idx_campaigns_status ON campaigns(status, end_date)`);
+  campaignSetupQueries.push(sql`CREATE INDEX IF NOT EXISTS idx_tasks_mission_discovery ON tasks(campaign_status, task_status, expires_at)`);
+  campaignSetupQueries.push(sql`CREATE INDEX IF NOT EXISTS idx_tasks_target_interests ON tasks USING GIN(target_interests)`);
+  campaignSetupQueries.push(sql`CREATE INDEX IF NOT EXISTS idx_tasks_target_states ON tasks USING GIN(target_states)`);
+  campaignSetupQueries.push(sql`CREATE INDEX IF NOT EXISTS idx_tasks_target_countries ON tasks USING GIN(target_countries)`);
+  campaignSetupQueries.push(sql`CREATE INDEX IF NOT EXISTS idx_campaigns_status ON campaigns(status)`);
+  campaignSetupQueries.push(sql`CREATE INDEX IF NOT EXISTS idx_campaign_actions_campaign_id ON campaign_actions(campaign_id)`);
+  campaignSetupQueries.push(sql`CREATE INDEX IF NOT EXISTS idx_campaign_claims_campaign_id ON campaign_claims(campaign_id)`);
+  campaignSetupQueries.push(sql`CREATE INDEX IF NOT EXISTS idx_campaign_submissions_campaign_id ON campaign_submissions(campaign_id)`);
+  campaignSetupQueries.push(sql`CREATE INDEX IF NOT EXISTS idx_campaign_disputes_campaign_id ON campaign_disputes(campaign_id)`);
+  campaignSetupQueries.push(sql`CREATE INDEX IF NOT EXISTS idx_campaign_notifications_recipient ON campaign_notifications(recipient_type, recipient_id)`);
 
   const templates = [
     { key: "promote-song", title: "Promote My Song", category: "Music Promotion", goal: "New Song Awareness", reward: 1000, contributors: 100, actions: ["Listen to the song", "Share the music link", "Submit screenshot and short reaction"], platforms: ["WhatsApp Status", "Instagram Story"] },
@@ -676,7 +684,7 @@ async function setupUniversalCampaignTables() {
   ];
 
   for (const template of templates) {
-    await sql`
+    campaignSetupQueries.push(sql`
       INSERT INTO campaign_templates (
         template_key, title, mission_category, campaign_goal, default_actions,
         default_platforms, default_reward_qlt, default_contributors, metadata
@@ -694,8 +702,9 @@ async function setupUniversalCampaignTables() {
         default_reward_qlt = EXCLUDED.default_reward_qlt,
         default_contributors = EXCLUDED.default_contributors,
         updated_at = NOW()
-    `;
+    `);
   }
+  await sql.transaction(campaignSetupQueries);
 }
 
 export async function ensureUniversalCampaignTables(){

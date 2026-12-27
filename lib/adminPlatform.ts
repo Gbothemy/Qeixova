@@ -10,85 +10,87 @@ export type AdminContext = { id: number | null; email: string; name: string; rol
 let platformSetupPromise:Promise<void>|null=null;
 
 async function setupAdminPlatformTables() {
-  await sql`CREATE TABLE IF NOT EXISTS admin_users (
+  const adminPlatformQueries = [];
+  adminPlatformQueries.push(sql`CREATE TABLE IF NOT EXISTS admin_users (
     id SERIAL PRIMARY KEY, email TEXT UNIQUE NOT NULL, password TEXT NOT NULL,
     name TEXT NOT NULL DEFAULT 'Platform Admin', role TEXT NOT NULL DEFAULT 'admin',
     active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ DEFAULT NOW(), last_login_at TIMESTAMPTZ
-  )`;
-  await sql`CREATE TABLE IF NOT EXISTS admin_sessions (
+  )`);
+  adminPlatformQueries.push(sql`CREATE TABLE IF NOT EXISTS admin_sessions (
     id BIGSERIAL PRIMARY KEY, admin_id INTEGER REFERENCES admin_users(id) ON DELETE CASCADE,
     token_hash TEXT UNIQUE NOT NULL, ip_address TEXT, user_agent TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     expires_at TIMESTAMPTZ NOT NULL, revoked_at TIMESTAMPTZ
-  )`;
-  await sql`CREATE TABLE IF NOT EXISTS admin_login_history (
+  )`);
+  adminPlatformQueries.push(sql`CREATE TABLE IF NOT EXISTS admin_login_history (
     id BIGSERIAL PRIMARY KEY, admin_id INTEGER, email TEXT NOT NULL, success BOOLEAN NOT NULL,
     ip_address TEXT, user_agent TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`;
-  await sql`ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS two_factor_enabled BOOLEAN NOT NULL DEFAULT FALSE`;
-  await sql`CREATE TABLE IF NOT EXISTS admin_two_factor_challenges (
+  )`);
+  adminPlatformQueries.push(sql`ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS two_factor_enabled BOOLEAN NOT NULL DEFAULT FALSE`);
+  adminPlatformQueries.push(sql`CREATE TABLE IF NOT EXISTS admin_two_factor_challenges (
     id TEXT PRIMARY KEY, admin_id INTEGER NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
     code_hash TEXT NOT NULL, attempt_count INTEGER NOT NULL DEFAULT 0,
     expires_at TIMESTAMPTZ NOT NULL, consumed_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`;
-  await sql`CREATE TABLE IF NOT EXISTS admin_events (
+  )`);
+  adminPlatformQueries.push(sql`CREATE TABLE IF NOT EXISTS admin_events (
     id BIGSERIAL PRIMARY KEY, admin_id INTEGER, admin_email TEXT NOT NULL DEFAULT 'system',
     action TEXT NOT NULL, entity_type TEXT, entity_id TEXT, before_data JSONB,
     after_data JSONB, reason TEXT, ip_address TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`;
-  await sql`CREATE TABLE IF NOT EXISTS admin_notifications (
+  )`);
+  adminPlatformQueries.push(sql`CREATE TABLE IF NOT EXISTS admin_notifications (
     id BIGSERIAL PRIMARY KEY, severity TEXT NOT NULL DEFAULT 'info', category TEXT NOT NULL DEFAULT 'operations',
     title TEXT NOT NULL, message TEXT NOT NULL, href TEXT, read_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`;
-  await sql`CREATE TABLE IF NOT EXISTS admin_notes (
+  )`);
+  adminPlatformQueries.push(sql`CREATE TABLE IF NOT EXISTS admin_notes (
     id BIGSERIAL PRIMARY KEY, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, note TEXT NOT NULL,
     tags TEXT[] NOT NULL DEFAULT '{}', admin_id INTEGER, admin_email TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`;
-  await sql`CREATE TABLE IF NOT EXISTS admin_config_history (
+  )`);
+  adminPlatformQueries.push(sql`CREATE TABLE IF NOT EXISTS admin_config_history (
     id BIGSERIAL PRIMARY KEY, config_key TEXT NOT NULL, old_value TEXT, new_value TEXT NOT NULL,
     reason TEXT NOT NULL, admin_id INTEGER, admin_email TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`;
-  await sql`CREATE TABLE IF NOT EXISTS admin_action_approvals (
+  )`);
+  adminPlatformQueries.push(sql`CREATE TABLE IF NOT EXISTS admin_action_approvals (
     id BIGSERIAL PRIMARY KEY, action TEXT NOT NULL, payload JSONB NOT NULL DEFAULT '{}'::jsonb,
     requested_by INTEGER, approved_by INTEGER, status TEXT NOT NULL DEFAULT 'pending',
     expires_at TIMESTAMPTZ NOT NULL DEFAULT NOW() + INTERVAL '30 minutes', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`;
-  await sql`CREATE TABLE IF NOT EXISTS payout_reconciliation (
+  )`);
+  adminPlatformQueries.push(sql`CREATE TABLE IF NOT EXISTS payout_reconciliation (
     id BIGSERIAL PRIMARY KEY, transaction_id INTEGER UNIQUE NOT NULL, provider_reference TEXT,
     recipient_verified BOOLEAN NOT NULL DEFAULT FALSE, reconciliation_status TEXT NOT NULL DEFAULT 'unverified',
     finance_note TEXT, first_approved_by INTEGER, second_approved_by INTEGER,
     retry_count INTEGER NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`;
-  await sql`CREATE TABLE IF NOT EXISTS privacy_requests (
+  )`);
+  adminPlatformQueries.push(sql`CREATE TABLE IF NOT EXISTS privacy_requests (
     id BIGSERIAL PRIMARY KEY, account_type TEXT NOT NULL, account_id INTEGER NOT NULL,
     request_type TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', notes TEXT,
     requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), completed_at TIMESTAMPTZ,
     resolution_note TEXT, completed_by INTEGER
-  )`;
-  await sql`ALTER TABLE privacy_requests ADD COLUMN IF NOT EXISTS resolution_note TEXT`;
-  await sql`ALTER TABLE privacy_requests ADD COLUMN IF NOT EXISTS completed_by INTEGER`;
-  await sql`CREATE TABLE IF NOT EXISTS support_cases (
+  )`);
+  adminPlatformQueries.push(sql`ALTER TABLE privacy_requests ADD COLUMN IF NOT EXISTS resolution_note TEXT`);
+  adminPlatformQueries.push(sql`ALTER TABLE privacy_requests ADD COLUMN IF NOT EXISTS completed_by INTEGER`);
+  adminPlatformQueries.push(sql`CREATE TABLE IF NOT EXISTS support_cases (
     id BIGSERIAL PRIMARY KEY, account_type TEXT NOT NULL, account_id INTEGER NOT NULL,
     subject TEXT NOT NULL, description TEXT NOT NULL, priority TEXT NOT NULL DEFAULT 'normal',
     status TEXT NOT NULL DEFAULT 'open', assigned_admin_id INTEGER, resolution TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), resolved_at TIMESTAMPTZ
-  )`;
-  await sql`CREATE TABLE IF NOT EXISTS admin_report_runs (
+  )`);
+  adminPlatformQueries.push(sql`CREATE TABLE IF NOT EXISTS admin_report_runs (
     id BIGSERIAL PRIMARY KEY, schedule TEXT NOT NULL, recipient TEXT NOT NULL, status TEXT NOT NULL,
     summary JSONB, error TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`;
-  await sql`CREATE TABLE IF NOT EXISTS admin_backups (
+  )`);
+  adminPlatformQueries.push(sql`CREATE TABLE IF NOT EXISTS admin_backups (
     id BIGSERIAL PRIMARY KEY, label TEXT NOT NULL, data JSONB NOT NULL,
     created_by INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`;
-  await sql`CREATE TABLE IF NOT EXISTS platform_settings (
+  )`);
+  adminPlatformQueries.push(sql`CREATE TABLE IF NOT EXISTS platform_settings (
     key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_by INTEGER, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`;
-  await sql`CREATE INDEX IF NOT EXISTS idx_admin_events_created ON admin_events(created_at DESC)`;
-  await sql`CREATE INDEX IF NOT EXISTS idx_admin_notes_entity ON admin_notes(entity_type, entity_id)`;
+  )`);
+  adminPlatformQueries.push(sql`CREATE INDEX IF NOT EXISTS idx_admin_events_created ON admin_events(created_at DESC)`);
+  adminPlatformQueries.push(sql`CREATE INDEX IF NOT EXISTS idx_admin_notes_entity ON admin_notes(entity_type, entity_id)`);
+  await sql.transaction(adminPlatformQueries);
 }
 
 export async function ensureAdminPlatformTables(){

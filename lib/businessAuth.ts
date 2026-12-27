@@ -28,16 +28,24 @@ export function verifyBusinessToken(token: string): BusinessJWTPayload | null {
   }
 }
 
-export async function getBusinessSession(): Promise<BusinessJWTPayload | null> {
+export async function getBusinessSessionIdentity(): Promise<BusinessJWTPayload | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get("business_token")?.value;
   if (!token) return null;
-  const payload = verifyBusinessToken(token);
-  if (!payload) return null;
+  return verifyBusinessToken(token);
+}
+
+export async function isBusinessSessionActive(payload: BusinessJWTPayload): Promise<boolean> {
   if (payload.sessionId) {
     await ensureBusinessSecurityTables();
     const rows = await sql`UPDATE business_sessions SET last_seen_at=NOW() WHERE id=${payload.sessionId} AND business_id=${payload.businessId} AND revoked_at IS NULL RETURNING id`;
-    if (!rows.length) return null;
+    return rows.length > 0;
   }
+  return true;
+}
+
+export async function getBusinessSession(): Promise<BusinessJWTPayload | null> {
+  const payload = await getBusinessSessionIdentity();
+  if (!payload || !(await isBusinessSessionActive(payload))) return null;
   return payload;
 }

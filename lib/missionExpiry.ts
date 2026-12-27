@@ -28,11 +28,21 @@ export function calculateMissionExpiry(duration: unknown, start = new Date()) {
   return new Date(start.getTime() + parseMissionDurationMs(duration));
 }
 
-export async function ensureMissionExpiryColumns() {
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ`;
-  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS mission_key TEXT`;
-  await sql`CREATE INDEX IF NOT EXISTS tasks_expires_at_idx ON tasks (expires_at)`;
+let missionExpirySchemaReady: Promise<void> | null = null;
+
+export function ensureMissionExpiryColumns() {
+  if (!missionExpirySchemaReady) {
+    missionExpirySchemaReady = sql.transaction([
+      sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ`,
+      sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ`,
+      sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS mission_key TEXT`,
+      sql`CREATE INDEX IF NOT EXISTS tasks_expires_at_idx ON tasks (expires_at)`,
+    ]).then(() => undefined).catch((error) => {
+      missionExpirySchemaReady = null;
+      throw error;
+    });
+  }
+  return missionExpirySchemaReady;
 }
 
 async function tableExists(tableName: string) {

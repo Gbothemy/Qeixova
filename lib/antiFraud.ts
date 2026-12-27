@@ -3,31 +3,41 @@ import { sql } from "@/lib/db";
 const MAX_SUBMISSIONS_PER_HOUR = 10;
 export const MAX_MISSION_ATTEMPTS = 2;
 
-export async function ensureCompletionAttemptSchema() {
-  await sql`ALTER TABLE completions ADD COLUMN IF NOT EXISTS attempt_count INTEGER NOT NULL DEFAULT 1`;
-  // Rejected welcome-mission submissions can be retried until approved. Keep
-  // every attempt count while limiting normal missions in the submission flow.
-  await sql`
-    DO $$
-    DECLARE constraint_definition TEXT;
-    BEGIN
-      PERFORM pg_advisory_xact_lock(hashtext('completions_attempt_count_migration'));
-      SELECT pg_get_constraintdef(oid) INTO constraint_definition
-      FROM pg_constraint
-      WHERE conname = 'completions_attempt_count_check'
-        AND conrelid = 'completions'::regclass;
+let completionAttemptSchemaReady: Promise<void> | null = null;
 
-      IF constraint_definition IS NULL THEN
-        ALTER TABLE completions
-        ADD CONSTRAINT completions_attempt_count_check CHECK (attempt_count >= 1);
-      ELSIF constraint_definition ILIKE '%BETWEEN 1 AND 2%'
-         OR constraint_definition ILIKE '%attempt_count <= 2%' THEN
-        ALTER TABLE completions DROP CONSTRAINT completions_attempt_count_check;
-        ALTER TABLE completions
-        ADD CONSTRAINT completions_attempt_count_check CHECK (attempt_count >= 1);
-      END IF;
-    END $$
-  `;
+export function ensureCompletionAttemptSchema() {
+  if (!completionAttemptSchemaReady) {
+    completionAttemptSchemaReady = sql.transaction([
+      sql`ALTER TABLE completions ADD COLUMN IF NOT EXISTS attempt_count INTEGER NOT NULL DEFAULT 1`,
+      // Rejected welcome-mission submissions can be retried until approved. Keep
+      // every attempt count while limiting normal missions in the submission flow.
+      sql`
+        DO $$
+        DECLARE constraint_definition TEXT;
+        BEGIN
+          PERFORM pg_advisory_xact_lock(hashtext('completions_attempt_count_migration'));
+          SELECT pg_get_constraintdef(oid) INTO constraint_definition
+          FROM pg_constraint
+          WHERE conname = 'completions_attempt_count_check'
+            AND conrelid = 'completions'::regclass;
+
+          IF constraint_definition IS NULL THEN
+            ALTER TABLE completions
+            ADD CONSTRAINT completions_attempt_count_check CHECK (attempt_count >= 1);
+          ELSIF constraint_definition ILIKE '%BETWEEN 1 AND 2%'
+             OR constraint_definition ILIKE '%attempt_count <= 2%' THEN
+            ALTER TABLE completions DROP CONSTRAINT completions_attempt_count_check;
+            ALTER TABLE completions
+            ADD CONSTRAINT completions_attempt_count_check CHECK (attempt_count >= 1);
+          END IF;
+        END $$
+      `,
+    ]).then(() => undefined).catch((error) => {
+      completionAttemptSchemaReady = null;
+      throw error;
+    });
+  }
+  return completionAttemptSchemaReady;
 }
 
 /**
