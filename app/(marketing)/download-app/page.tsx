@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import styles from "./download-app.module.css";
 
-const apkUrl = process.env.NEXT_PUBLIC_ANDROID_APK_URL?.trim();
+const apkUrl = process.env.NEXT_PUBLIC_ANDROID_APK_URL?.trim() || "/downloads/qeixova-android.apk";
 
 export const metadata: Metadata = {
   title: "Download Qeixova for Android",
