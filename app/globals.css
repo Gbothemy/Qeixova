@@ -5256,3 +5256,19 @@ a:any-link:focus,
 a:any-link:active {
   text-decoration: none !important;
 }
+
+/* Message actions are rendered above the scrolling message list so the full menu stays visible. */
+.page-body.messagesPage .messageReactionWrap.messageReactionPortal {
+  position: fixed;
+  z-index: 1000;
+  right: auto;
+  bottom: auto;
+  display: block;
+  width: max-content;
+  max-width: min(92vw,340px);
+  max-height: none;
+  margin: 0;
+  overflow: visible;
+  opacity: 1;
+  pointer-events: none;
+}
