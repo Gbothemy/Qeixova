@@ -3,6 +3,8 @@ import Script from "next/script";
 import "./globals.css";
 import ThemeProvider from "@/components/ThemeProvider";
 import ApiCacheBootstrap from "@/components/ApiCacheBootstrap";
+import NativePushRegistration from "@/components/NativePushRegistration";
+import AndroidAppInstallPrompt from "@/components/AndroidAppInstallPrompt";
 
 const DEFAULT_METADATA_BASE = new URL("https://www.qeixova.com");
 
@@ -64,7 +66,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Script id="qeixova-theme" strategy="beforeInteractive">
           {themeScript}
         </Script>
-        <ThemeProvider><ApiCacheBootstrap />{children}</ThemeProvider>
+        <Script src="https://api.nativine.com/nativine.js" strategy="afterInteractive" />
+        <ThemeProvider><ApiCacheBootstrap /><NativePushRegistration /><AndroidAppInstallPrompt />{children}</ThemeProvider>
       </body>
     </html>
   );

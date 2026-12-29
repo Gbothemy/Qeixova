@@ -5257,6 +5257,18 @@ a:any-link:active {
   text-decoration: none !important;
 }
 
+.postEngagementIcon { display: block; flex: 0 0 18px; color: #687a70; }
+.postEngagementIcon-reply { color: #53675b; }
+.postEngagementIcon-repost { color: #31875a; }
+.postEngagementIcon-like { color: #df4359; }
+.postEngagementIcon-views { color: #547463; }
+.postEngagementIcon-bookmark[data-active="true"] { color: #287fd1; }
+.postEngagementIcon-share { color: #3478c8; }
+.publicPost footer > span,
+.publicBusinessProfile .postBody footer > span { display: inline-flex; align-items: center; gap: 5px; }
+.publicPost footer .postEngagementIcon,
+.publicBusinessProfile .postBody footer .postEngagementIcon { flex-basis: 15px; width: 15px; height: 15px; }
+
 /* Message actions are rendered above the scrolling message list so the full menu stays visible. */
 .page-body.messagesPage .messageReactionWrap.messageReactionPortal {
   position: fixed;

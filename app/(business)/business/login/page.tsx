@@ -24,6 +24,7 @@ export default function BusinessLoginPage() {
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.requiresTwoFactor) { setRequiresTwoFactor(true); setError(data.message || ""); }
       else if (res.ok) {
+        if (!window.Nativine?.isApp) window.sessionStorage.setItem("qeixova:show-android-install", "1");
         try {
           window.sessionStorage.setItem("qeixova:business-login", JSON.stringify(data.business));
         } catch {}

@@ -1,0 +1,69 @@
+.backdrop {
+  position: fixed;
+  z-index: 1500;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(12, 20, 15, .58);
+  backdrop-filter: blur(5px);
+}
+
+.dialog {
+  position: relative;
+  width: min(100%, 440px);
+  padding: 34px 32px 28px;
+  border: 1px solid rgba(255, 255, 255, .76);
+  border-radius: 24px;
+  background: #fff;
+  color: #17231b;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, .25);
+  text-align: center;
+}
+
+.close {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #f1f5f2;
+  color: #53645a;
+  font: inherit;
+  font-size: 25px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.icon {
+  display: grid;
+  width: 66px;
+  height: 66px;
+  place-items: center;
+  margin: 0 auto 20px;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #e9f8ee, #d9f0e1);
+  color: #24794b;
+}
+
+.icon svg { width: 34px; height: 34px; }
+.eyebrow { color: #28794d; font-size: 10px; font-weight: 800; letter-spacing: .14em; }
+.dialog h2 { margin: 10px 0 9px; font-size: clamp(23px, 5vw, 29px); line-height: 1.15; letter-spacing: -.04em; }
+.dialog p { max-width: 350px; margin: 0 auto; color: #65736a; font-size: 14px; line-height: 1.6; }
+.platformNote { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 20px 0 21px; color: #526258; font-size: 11px; font-weight: 650; }
+.androidDot { width: 8px; height: 8px; border-radius: 50%; background: #21814e; box-shadow: 0 0 0 4px #e8f5ec; }
+.separator { color: #a4afa7; }
+.primary,.secondary { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; border-radius: 12px; font: inherit; font-size: 13px; font-weight: 750; cursor: pointer; }
+.primary { gap: 10px; border: 0; background: #173d29; color: #fff; }
+.primary:hover { background: #205437; }
+.primary span { font-size: 18px; }
+.secondary { margin-top: 9px; border: 1px solid #e4ebe6; background: #fff; color: #526258; }
+.secondary:hover { background: #f7faf8; }
+
+@media (max-width: 480px) {
+  .dialog { padding: 30px 22px 22px; border-radius: 21px; }
+}

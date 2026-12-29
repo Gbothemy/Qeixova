@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import BottomNav from "@/components/BottomNav";
+import PostEngagementIcon from "@/components/PostEngagementIcon";
 import { announceProfileAvatarUpdate } from "@/lib/profileAvatar";
 
 interface Profile {
@@ -102,16 +103,6 @@ function Alert({ msg }: { msg: { type: "success" | "error"; text: string } }) {
       <p style={{ color: msg.type === "success" ? "#1AEF22" : "#e53e3e", fontSize: 13, fontWeight: 600 }}>{msg.text}</p>
     </div>
   );
-}
-
-function ProfileActionIcon({ name, active = false }: { name: "reply" | "repost" | "like" | "views" | "bookmark" | "share"; active?: boolean }) {
-  const props = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
-  if (name === "reply") return <svg {...props}><path d="M20 11.5a7.5 7.5 0 0 1-8 7.2 9 9 0 0 1-3.4-.7L4 19l1.2-3.6A7 7 0 0 1 4 11.5a7.5 7.5 0 0 1 8-7.2 7.5 7.5 0 0 1 8 7.2Z" /></svg>;
-  if (name === "repost") return <svg {...props}><path d="m17 3 4 4-4 4" /><path d="M3 11V9a2 2 0 0 1 2-2h16M7 21l-4-4 4-4" /><path d="M21 13v2a2 2 0 0 1-2 2H3" /></svg>;
-  if (name === "like") return <svg {...props} fill={active ? "currentColor" : "none"}><path d="M20.8 8.8c0 5-8.8 11-8.8 11s-8.8-6-8.8-11A4.7 4.7 0 0 1 12 6.3a4.7 4.7 0 0 1 8.8 2.5Z" /></svg>;
-  if (name === "views") return <svg {...props}><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z" /><circle cx="12" cy="12" r="2.5" /></svg>;
-  if (name === "bookmark") return <svg {...props} fill={active ? "currentColor" : "none"}><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4V4.5Z" /></svg>;
-  return <svg {...props}><path d="M14 5h5v5" /><path d="M19 5 10 14" /><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5" /></svg>;
 }
 
 function EditProfileModal({ profile, onClose, onSaved }: { profile: Profile; onClose: () => void; onSaved: (p: Partial<Profile>) => void; }) {
@@ -299,12 +290,12 @@ export default function ProfilePage() {
               {post.body.trim() ? <p>{post.body}</p> : null}
               {post.media_url ? post.media_type === "video" ? <video controls playsInline preload="metadata" style={{ width: "100%", maxHeight: 460, borderRadius: 14, marginTop: 8 }} aria-label="Post video"><source src={post.media_url} /></video> : <img src={post.media_url} alt="Post attachment" style={{ width: "100%", maxHeight: 460, objectFit: "cover", borderRadius: 14, marginTop: 8 }} /> : null}
               <div className="profilePostActions" aria-label="Post actions">
-                <button type="button" aria-label={`Reply to post, ${post.comment_count} replies`} aria-expanded={openComments.has(post.id)} onClick={() => togglePostComments(post.id)}><ProfileActionIcon name="reply" /><span>{post.comment_count.toLocaleString()}</span></button>
-                <button type="button" aria-label={post.reposted ? "Undo repost" : "Repost"} aria-pressed={post.reposted} disabled={postBusy === `toggle_repost:${post.id}`} className={post.reposted ? "isReposted" : ""} onClick={() => void sendPostAction("toggle_repost", post.id)}><ProfileActionIcon name="repost" /><span>{post.repost_count.toLocaleString()}</span></button>
-                <button type="button" aria-label={post.liked ? "Unlike your post" : "Like your post"} aria-pressed={post.liked} disabled={postBusy === `toggle_like:${post.id}`} className={post.liked ? "isLiked" : ""} onClick={() => void sendPostAction("toggle_like", post.id)}><ProfileActionIcon name="like" active={post.liked} /><span>{post.like_count.toLocaleString()}</span></button>
-                <span className="profilePostViews" title="Post views"><ProfileActionIcon name="views" /><span>{post.view_count.toLocaleString()}</span></span>
-                <button type="button" aria-label={post.bookmarked ? "Remove bookmark" : "Bookmark post"} aria-pressed={post.bookmarked} disabled={postBusy === `toggle_bookmark:${post.id}`} className={post.bookmarked ? "isBookmarked" : ""} onClick={() => void sendPostAction("toggle_bookmark", post.id)}><ProfileActionIcon name="bookmark" active={post.bookmarked} /></button>
-                <button type="button" aria-label="Share post" onClick={() => void shareProfilePost(post.id)}><ProfileActionIcon name="share" /></button>
+                <button type="button" aria-label={`Reply to post, ${post.comment_count} replies`} aria-expanded={openComments.has(post.id)} onClick={() => togglePostComments(post.id)}><PostEngagementIcon name="reply" /><span>{post.comment_count.toLocaleString()}</span></button>
+                <button type="button" aria-label={post.reposted ? "Undo repost" : "Repost"} aria-pressed={post.reposted} disabled={postBusy === `toggle_repost:${post.id}`} className={post.reposted ? "isReposted" : ""} onClick={() => void sendPostAction("toggle_repost", post.id)}><PostEngagementIcon name="repost" /><span>{post.repost_count.toLocaleString()}</span></button>
+                <button type="button" aria-label={post.liked ? "Unlike your post" : "Like your post"} aria-pressed={post.liked} disabled={postBusy === `toggle_like:${post.id}`} className={post.liked ? "isLiked" : ""} onClick={() => void sendPostAction("toggle_like", post.id)}><PostEngagementIcon name="like" active={post.liked} /><span>{post.like_count.toLocaleString()}</span></button>
+                <span className="profilePostViews" title="Post views"><PostEngagementIcon name="views" /><span>{post.view_count.toLocaleString()}</span></span>
+                <button type="button" aria-label={post.bookmarked ? "Remove bookmark" : "Bookmark post"} aria-pressed={post.bookmarked} disabled={postBusy === `toggle_bookmark:${post.id}`} className={post.bookmarked ? "isBookmarked" : ""} onClick={() => void sendPostAction("toggle_bookmark", post.id)}><PostEngagementIcon name="bookmark" active={post.bookmarked} /></button>
+                <button type="button" aria-label="Share post" onClick={() => void shareProfilePost(post.id)}><PostEngagementIcon name="share" /></button>
               </div>
               {openComments.has(post.id) ? <section className="profilePostComments" aria-label="Replies to this post">
                 {(commentsByPost[post.id] || []).map(comment => <article className="profilePostComment" key={comment.id}><Link className="profileCommentAvatar" href={comment.user_id === profile.id ? "/profile" : `/profile/${comment.user_id}`} aria-label={`Open ${comment.author_name}'s profile`}>{comment.author_avatar_url ? <img src={comment.author_avatar_url} alt="" /> : comment.author_name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase()}</Link><div><strong>{comment.author_name}{comment.is_premium ? <PremiumBadge /> : null}<time>{timeAgo(comment.created_at)}</time></strong><p>{comment.body}</p></div></article>)}

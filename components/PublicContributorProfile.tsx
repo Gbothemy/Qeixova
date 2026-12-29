@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import PostEngagementIcon from "@/components/PostEngagementIcon";
 import { useEffect, useState } from "react";
 import BottomNav from "@/components/BottomNav";
 import ContributorLoading from "@/components/ContributorLoading";
@@ -75,7 +76,7 @@ export default function PublicContributorProfile({ id }: { id: string }) {
       </section>
       <div className="publicPostsHeading">Posts</div>
       <section className="publicPostList" aria-label={`${profile.full_name}'s posts`}>
-        {posts.length ? posts.map((post) => <article className="publicPost" key={post.id}><Link className="publicPostAvatar" href={`/profile/${profile.id}`} aria-label={`Open ${profile.full_name}'s profile`}>{profile.avatar_url ? <img src={profile.avatar_url} alt="" /> : initials(profile.full_name)}</Link><div><header><strong>{profile.full_name}</strong>{profile.is_premium ? <PremiumBadge /> : null}<span>@{handle}</span><span>·</span><time>{timeAgo(post.created_at)}</time></header>{post.body.trim() ? <p>{post.body}</p> : null}{post.media_url ? post.media_type === "video" ? <video src={post.media_url} controls playsInline preload="metadata" aria-label="Post video" /> : <img className="publicPostMedia" src={post.media_url} alt="Post attachment" /> : null}<footer><span>◉ {post.view_count.toLocaleString()}</span><span>♡ {post.like_count.toLocaleString()}</span><span>↻ {post.repost_count.toLocaleString()}</span><span>▢ {post.comment_count.toLocaleString()}</span></footer></div></article>) : <div className="publicProfileEmpty"><strong>No posts yet</strong><span>Posts shared by this contributor will appear here.</span></div>}
+        {posts.length ? posts.map((post) => <article className="publicPost" key={post.id}><Link className="publicPostAvatar" href={`/profile/${profile.id}`} aria-label={`Open ${profile.full_name}'s profile`}>{profile.avatar_url ? <img src={profile.avatar_url} alt="" /> : initials(profile.full_name)}</Link><div><header><strong>{profile.full_name}</strong>{profile.is_premium ? <PremiumBadge /> : null}<span>@{handle}</span><span>·</span><time>{timeAgo(post.created_at)}</time></header>{post.body.trim() ? <p>{post.body}</p> : null}{post.media_url ? post.media_type === "video" ? <video src={post.media_url} controls playsInline preload="metadata" aria-label="Post video" /> : <img className="publicPostMedia" src={post.media_url} alt="Post attachment" /> : null}<footer aria-label="Post engagement"><span><PostEngagementIcon name="views" />{post.view_count.toLocaleString()}</span><span><PostEngagementIcon name="like" />{post.like_count.toLocaleString()}</span><span><PostEngagementIcon name="repost" />{post.repost_count.toLocaleString()}</span><span><PostEngagementIcon name="reply" />{post.comment_count.toLocaleString()}</span></footer></div></article>) : <div className="publicProfileEmpty"><strong>No posts yet</strong><span>Posts shared by this contributor will appear here.</span></div>}
       </section>
     </main>
     <BottomNav />

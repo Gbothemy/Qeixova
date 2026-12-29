@@ -55,6 +55,7 @@ export default function LoginPage() {
       const data = await res.json().catch(() => ({}));
 
       if (res.ok) {
+        if (!window.Nativine?.isApp) window.sessionStorage.setItem("qeixova:show-android-install", "1");
         clearAuthMeCache();
         await warmAccountData("contributor");
         router.replace("/creator");

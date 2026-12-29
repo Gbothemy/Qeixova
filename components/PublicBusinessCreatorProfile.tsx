@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import PostEngagementIcon from "@/components/PostEngagementIcon";
 import { useEffect, useState } from "react";
 
 type PublicBusiness = { id: number; name: string; industry?: string | null; website?: string | null; bio?: string; location?: string; created_at: string; is_premium: boolean; followed: boolean; follows_contributor: boolean; mutual_follow: boolean; can_follow: boolean; viewer_type: "business" | "contributor" | "anonymous"; follower_count: number };
@@ -60,7 +61,7 @@ export default function PublicBusinessCreatorProfile({ id }: { id: string }) {
     </section>
     <h2 className="postsHeading">Posts</h2>
     <section className="businessPosts" aria-label={`${profile.name}'s posts`}>
-      {posts.length ? posts.map((post) => <article key={post.id}><span className="postAvatar">{initials(profile.name)}</span><div className="postBody"><header><strong>{profile.name}</strong>{profile.is_premium ? <span className="premiumMark" aria-label="Premium business">✓</span> : null}<span>·</span><time>{timeAgo(post.created_at)}</time></header>{post.body.trim() ? <p>{post.body}</p> : null}{post.media_url ? post.media_type === "video" ? <video src={post.media_url} controls playsInline preload="metadata" aria-label="Business post video" /> : <img className="postMedia" src={post.media_url} alt="Business post attachment" /> : null}<footer><span>◉ {post.view_count.toLocaleString()}</span><span>♡ {post.like_count.toLocaleString()}</span><span>↻ {post.repost_count.toLocaleString()}</span><span>▢ {post.comment_count.toLocaleString()}</span></footer></div></article>) : <div className="publicBusinessEmpty"><strong>No posts yet</strong><p>Posts shared by this business will appear here.</p></div>}
+      {posts.length ? posts.map((post) => <article key={post.id}><span className="postAvatar">{initials(profile.name)}</span><div className="postBody"><header><strong>{profile.name}</strong>{profile.is_premium ? <span className="premiumMark" aria-label="Premium business">✓</span> : null}<span>·</span><time>{timeAgo(post.created_at)}</time></header>{post.body.trim() ? <p>{post.body}</p> : null}{post.media_url ? post.media_type === "video" ? <video src={post.media_url} controls playsInline preload="metadata" aria-label="Business post video" /> : <img className="postMedia" src={post.media_url} alt="Business post attachment" /> : null}<footer aria-label="Post engagement"><span><PostEngagementIcon name="views" />{post.view_count.toLocaleString()}</span><span><PostEngagementIcon name="like" />{post.like_count.toLocaleString()}</span><span><PostEngagementIcon name="repost" />{post.repost_count.toLocaleString()}</span><span><PostEngagementIcon name="reply" />{post.comment_count.toLocaleString()}</span></footer></div></article>) : <div className="publicBusinessEmpty"><strong>No posts yet</strong><p>Posts shared by this business will appear here.</p></div>}
     </section>
     <style jsx>{styles}</style>
   </main>;
