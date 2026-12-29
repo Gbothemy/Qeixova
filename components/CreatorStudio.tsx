@@ -329,6 +329,85 @@ export default function CreatorStudio({ accountType = "contributor" }: { account
         .creatorPostActions{max-width:none;gap:3px}.creatorPostActions>button:not(.followButton){display:flex;flex:1;justify-content:center;align-items:center;min-height:28px;padding:4px 3px;color:var(--muted)}.creatorPostActions>button svg,.creatorPostActions>.creatorViews svg{display:block;width:17px;height:17px;flex:0 0 auto}.creatorPostActions>.creatorViews{display:flex;flex:1;justify-content:center;align-items:center;gap:4px;padding:4px 3px}.creatorPostActions .repostAction{-webkit-appearance:none;appearance:none;-webkit-tap-highlight-color:transparent;user-select:none}.creatorPostActions .repostAction:focus,.creatorPostActions .repostAction:active{outline:none;box-shadow:none;background:transparent}.creatorPostActions .reposted{color:#28965e}.creatorPostActions .liked{color:#e64d78;border:0;outline:none;box-shadow:none;background:transparent}.creatorPostActions>button:focus:not(:focus-visible){outline:none;box-shadow:none}.creatorPostActions>button.liked:hover,.creatorPostActions>button.liked:active{border:0;outline:none;box-shadow:none;background:transparent;color:#e64d78}.creatorPostActions .saved{color:#288fd0}.creatorPostActions>button:hover{background:color-mix(in srgb,#eaf3ed 70%,var(--bg))}.messageAuthorButton{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;padding:5px 9px;border:1px solid var(--border);border-radius:999px;color:var(--muted);font-size:9px;font-weight:750;text-decoration:none}.messageAuthorButton:hover{border-color:#98caaa;background:#eff7f1;color:#28774a}.creatorRepostNote{display:flex;align-items:center;gap:6px;margin:3px 0 5px 2px;color:#378957;font-size:9px;font-weight:700}.creatorRepostNote svg{width:13px;height:13px}.creatorComments{margin-top:5px;padding-top:10px;border-top:1px solid var(--border)}.creatorComment{display:flex;gap:8px;margin:8px 0}.creatorCommentAvatar{display:grid;place-items:center;flex:0 0 27px;width:27px;height:27px;border-radius:50%;background:#e4f2e8;color:#267449;font-size:8px;font-weight:800;text-decoration:none;transition:box-shadow .15s,transform .15s}.creatorCommentAvatar:hover{box-shadow:0 0 0 3px #2e995533;transform:scale(1.04)}.creatorCommentAvatar.current{background:#d9eee0;color:#206a3f}.creatorComment>div{min-width:0;flex:1}.creatorComment strong{display:flex;align-items:center;gap:7px;font-size:10px}.creatorComment time{color:var(--muted);font-size:9px;font-weight:500}.creatorComment p{margin-top:3px;font-size:11px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}.creatorCommentReaction{display:inline-flex;align-items:center;gap:4px;margin-top:5px;padding:2px 5px;border:0;border-radius:6px;background:transparent;color:var(--muted);font:inherit;font-size:9px;font-weight:700;cursor:pointer}.creatorCommentReaction svg{width:12px;height:12px}.creatorCommentReaction.reacted{color:#d35465}.creatorCommentReaction:hover{background:#edf5f0;color:#267b4a}.creatorCommentReaction.reacted:hover{background:transparent;color:#d35465}.creatorCommentReaction:disabled{opacity:.55;cursor:default}.creatorReplyForm{display:flex;align-items:center;gap:8px;margin-top:11px}.creatorReplyForm input{min-width:0;flex:1;padding:8px 10px;border:1px solid var(--border);border-radius:999px;outline:none;background:var(--bg);color:var(--text);font:inherit;font-size:10px}.creatorReplyForm input:focus{border-color:#44a66a}.creatorReplyForm button{padding:7px 12px;border:0;border-radius:999px;background:#2992d4;color:white;font-size:10px;font-weight:800;cursor:pointer}.creatorReplyForm button:disabled{opacity:.45;cursor:not-allowed}
         .creatorPost.menuOpen{z-index:60}.creatorPostMenuPanel{position:absolute;z-index:40;top:54px;right:12px;display:grid;width:max-content;min-width:170px;max-width:min(250px,calc(100vw - 28px));max-height:min(320px,calc(100dvh - 110px));overflow-y:auto;padding:6px;border:1px solid var(--border);border-radius:10px;background:var(--bg);box-shadow:0 8px 24px #14251b20}.creatorPostMenuPanel button{padding:10px 12px;border:0;border-radius:6px;background:transparent;color:var(--text);text-align:left;font:inherit;font-size:12px;cursor:pointer}.creatorPostMenuPanel button:hover{background:color-mix(in srgb,#eaf3ed 70%,var(--bg))}.creatorPostMenuPanel .deleteOption{color:#c24141}.creatorEditPost{margin:7px 0}.creatorEditPost textarea{width:100%;min-height:72px;padding:9px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--text);font:inherit;font-size:12px;resize:vertical}.creatorEditPost>div{display:flex;justify-content:flex-end;align-items:center;gap:7px;margin-top:6px}.creatorEditPost>div span{margin-right:auto;color:var(--muted);font-size:9px}.creatorEditPost button{padding:6px 11px;border:0;border-radius:999px;background:#2992d4;color:#fff;font-size:10px;font-weight:750;cursor:pointer}.creatorEditPost button.cancelEdit{border:1px solid var(--border);background:transparent;color:var(--text)}.creatorEditPost button:disabled{opacity:.55}.editedLabel{color:var(--muted);font-size:9px}.creatorLoadMore{display:flex;justify-content:center;padding:14px;border-top:1px solid var(--border)}.creatorLoadMore button{padding:9px 16px;border:1px solid var(--border);border-radius:999px;background:var(--bg);color:var(--text);font:inherit;font-size:11px;font-weight:750;cursor:pointer}.creatorLoadMore button:disabled{opacity:.55;cursor:wait}
       `}</style>
+      <style jsx global>{`
+        @media (max-width:760px) {
+          .page-body.creatorPage .creatorMobileDiscovery {
+            padding:13px 0 14px;
+            border-bottom:1px solid color-mix(in srgb,var(--border) 75%,#d8e4da);
+            background:color-mix(in srgb,var(--bg) 96%,#edf5ef);
+          }
+          .page-body.creatorPage .creatorMobileDiscovery>strong {
+            padding:0 16px 10px;
+            color:#52665a;
+            font-size:10px;
+            font-weight:750;
+            letter-spacing:.06em;
+          }
+          .page-body.creatorPage .creatorMobileDiscovery>div {
+            gap:10px;
+            padding:2px 16px 5px;
+            scroll-snap-type:x proximity;
+            touch-action:pan-x;
+          }
+          .page-body.creatorPage .creatorMobileDiscovery a {
+            box-sizing:border-box;
+            display:flex;
+            flex:0 0 138px;
+            flex-direction:column;
+            align-items:center;
+            justify-content:center;
+            gap:8px;
+            width:138px;
+            max-width:none;
+            min-height:116px;
+            padding:11px 9px 10px;
+            border:1px solid #e0e8e1;
+            border-radius:16px;
+            background:var(--card-bg,var(--bg));
+            box-shadow:0 3px 10px rgba(28,54,35,.05);
+            text-align:center;
+            scroll-snap-align:start;
+          }
+          .page-body.creatorPage .creatorMobileDiscovery a:focus-visible {
+            outline:2px solid #2b8750;
+            outline-offset:2px;
+          }
+          .page-body.creatorPage .creatorMobileDiscoveryAvatar {
+            box-sizing:border-box;
+            flex:0 0 42px;
+            width:42px;
+            height:42px;
+            border:2px solid #c9e5d1;
+            background:#edf7ef;
+            color:#267449;
+            font-size:10px;
+          }
+          .page-body.creatorPage .creatorMobileDiscovery a>span:nth-child(2) {
+            display:grid;
+            width:100%;
+            min-width:0;
+            gap:4px;
+          }
+          .page-body.creatorPage .creatorMobileDiscovery b {
+            display:block;
+            width:100%;
+            max-width:100%;
+            overflow:hidden;
+            color:var(--text);
+            font-size:10px;
+            line-height:1.25;
+            text-overflow:ellipsis;
+            white-space:nowrap;
+          }
+          .page-body.creatorPage .creatorMobileDiscovery small {
+            color:#2f8050;
+            font-size:9px;
+            font-weight:700;
+            line-height:1.2;
+            white-space:nowrap;
+          }
+        }
+      `}</style>
     </main>
   );
 }

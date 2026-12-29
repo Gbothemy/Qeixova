@@ -29,7 +29,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 public final class MainActivity extends Activity {
-    private static final String HOME = "https://www.qeixova.com/";
+    private static final String HOME = "https://www.qeixova.com/app-start";
     private static final int PICK_PHOTO = 4201;
     private static final int TAKE_PHOTO = 4202;
 

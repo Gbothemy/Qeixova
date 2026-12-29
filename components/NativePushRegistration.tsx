@@ -37,7 +37,12 @@ export default function NativePushRegistration() {
 
     let prompted = false;
     const bridgeTimer = window.setInterval(() => {
-      if (prompted || !window.Nativine?.isApp || !window.Nativine.promptForPushNotifications) return;
+      if (!window.Nativine?.isApp) return;
+      if (pathname === "/") {
+        window.location.replace("/app-start");
+        return;
+      }
+      if (prompted || !window.Nativine.promptForPushNotifications) return;
       prompted = true;
       void Promise.resolve(window.Nativine.promptForPushNotifications()).catch(() => undefined);
     }, 500);
