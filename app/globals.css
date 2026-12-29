@@ -4039,6 +4039,25 @@ body .profileSocial .profilePostActions > button.isLiked,
 body .profileSocial .profilePostActions > button.isLiked:hover,
 body .profileSocial .profilePostActions > button.isLiked:active { color:#e11d48 !important; }
 
+/* Prevent touch WebViews from painting a gray native press/selection layer over post actions. */
+.creatorPage .creatorPostActions > button,
+.profileSocial .profilePostActions > button {
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.creatorPage .creatorPostActions > button:active,
+.profileSocial .profilePostActions > button:active,
+.creatorPage .creatorPostActions > button:focus:not(:focus-visible),
+.profileSocial .profilePostActions > button:focus:not(:focus-visible) {
+  background-color: transparent !important;
+  box-shadow: none !important;
+  outline: none;
+}
+
 /* Tighter, calmer mobile chat chrome and compact audio bubbles. */
 .page-body.messagesPage .threadHeader > div > small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .page-body.messagesPage .messageBubble:has(.messageVoiceNote) { width:fit-content; max-width:min(300px,80vw); padding:8px 11px; }
