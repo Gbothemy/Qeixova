@@ -66,7 +66,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Script id="qeixova-theme" strategy="beforeInteractive">
           {themeScript}
         </Script>
-        <Script src="https://api.nativine.com/nativine.js" strategy="afterInteractive" />
+        <Script src="https://api.nativine.com/nativine.js" strategy="beforeInteractive" />
+        <Script id="qeixova-native-entry" strategy="beforeInteractive">
+          {`if (window.location.pathname === "/" && window.Nativine?.isApp) window.location.replace("/app-start");`}
+        </Script>
         <ThemeProvider><ApiCacheBootstrap /><NativePushRegistration /><AndroidAppInstallPrompt />{children}</ThemeProvider>
       </body>
     </html>

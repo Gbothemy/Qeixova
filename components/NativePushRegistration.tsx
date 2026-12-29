@@ -36,7 +36,7 @@ export default function NativePushRegistration() {
     } catch { /* Storage can be disabled. */ }
 
     let prompted = false;
-    const bridgeTimer = window.setInterval(() => {
+    const checkNativeBridge = () => {
       if (!window.Nativine?.isApp) return;
       if (pathname === "/") {
         window.location.replace("/app-start");
@@ -45,7 +45,9 @@ export default function NativePushRegistration() {
       if (prompted || !window.Nativine.promptForPushNotifications) return;
       prompted = true;
       void Promise.resolve(window.Nativine.promptForPushNotifications()).catch(() => undefined);
-    }, 500);
+    };
+    checkNativeBridge();
+    const bridgeTimer = window.setInterval(checkNativeBridge, 100);
     const stopPolling = window.setTimeout(() => window.clearInterval(bridgeTimer), 15_000);
     return () => {
       active = false;
