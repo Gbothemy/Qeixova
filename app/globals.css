@@ -5173,7 +5173,17 @@ body .profileSocial .profilePostActions > button.isLiked:active { color:#e11d48 
   border-radius:15px;
 }
 .page-body.messagesPage .messageReactionPicker.isExpanded .messageQuickActions { grid-column:1/-1; }
-.page-body.messagesPage .messageBubble { position:relative; }
+.page-body.messagesPage .messageBubble {
+  position:relative;
+  -webkit-touch-callout:none;
+  -webkit-user-select:none;
+  user-select:none;
+}
+.page-body.messagesPage .messageBubble .editMessageForm,
+.page-body.messagesPage .messageBubble .editMessageForm textarea {
+  -webkit-user-select:text;
+  user-select:text;
+}
 .page-body.messagesPage .messageThread .threadHeader { z-index:50; }
 .page-body.messagesPage .messageQuickActions button::before {
   display:grid;
