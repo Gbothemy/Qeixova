@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "311101226070",
+    "project_id": "qeixova-9eb3d",
+    "storage_bucket": "qeixova-9eb3d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:311101226070:android:01725192caa598df430ff7",
+        "android_client_info": {
+          "package_name": "com.qeixova.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyARB0rtZf2fkcXN_cXKOpUUOwRDmYGNlLQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

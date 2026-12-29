@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { getBusinessSession } from "@/lib/businessAuth";
 import { ensureCreatorSchema } from "@/lib/contributorFeatures";
 import { sql } from "@/lib/db";
 import { hasActivePremium } from "@/lib/premium";
 
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const [session, businessSession] = await Promise.all([getSession(), getBusinessSession()]);
+  if (!session && !businessSession) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { id: rawId } = await context.params;
   const creatorId = Number(rawId);
@@ -28,10 +29,15 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
           (SELECT COUNT(*)::int FROM creator_post_reposts x WHERE x.post_id = p.id) AS repost_count
         FROM creator_posts p WHERE p.user_id = ${creatorId}
         ORDER BY p.created_at DESC LIMIT 50`,
-      sql`SELECT
-          (SELECT COUNT(*)::int FROM creator_follows WHERE creator_id = ${creatorId}) AS follower_count,
-          (SELECT COUNT(*)::int FROM creator_follows WHERE follower_id = ${creatorId}) AS following_count,
-          EXISTS(SELECT 1 FROM creator_follows WHERE follower_id = ${session.userId} AND creator_id = ${creatorId}) AS followed`,
+      businessSession
+        ? sql`SELECT
+            ((SELECT COUNT(*)::int FROM creator_follows WHERE creator_id = ${creatorId}) + (SELECT COUNT(*)::int FROM creator_business_follows WHERE creator_id = ${creatorId})) AS follower_count,
+            (SELECT COUNT(*)::int FROM creator_follows WHERE follower_id = ${creatorId}) AS following_count,
+            EXISTS(SELECT 1 FROM creator_business_follows WHERE business_id = ${businessSession.businessId} AND creator_id = ${creatorId}) AS followed`
+        : sql`SELECT
+            ((SELECT COUNT(*)::int FROM creator_follows WHERE creator_id = ${creatorId}) + (SELECT COUNT(*)::int FROM creator_business_follows WHERE creator_id = ${creatorId})) AS follower_count,
+            (SELECT COUNT(*)::int FROM creator_follows WHERE follower_id = ${creatorId}) AS following_count,
+            EXISTS(SELECT 1 FROM creator_follows WHERE follower_id = ${session?.userId ?? 0} AND creator_id = ${creatorId}) AS followed`,
       hasActivePremium(creatorId),
     ]);
 
@@ -43,6 +49,8 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
         follower_count: Number(follows[0]?.follower_count ?? 0),
         following_count: Number(follows[0]?.following_count ?? 0),
         followed: Boolean(follows[0]?.followed),
+        viewer_type: businessSession ? "business" : "contributor",
+        can_follow: Boolean(businessSession || (session && creatorId !== session.userId)),
       },
       posts: posts.map((post) => ({
         ...post,

@@ -50,7 +50,7 @@ export default function PublicBusinessCreatorProfile({ id }: { id: string }) {
   return <main className="publicBusinessProfile">
     <header><Link href={backHref} aria-label="Back to Creator">←</Link><div><strong>{profile.name}</strong><span>{posts.length} {posts.length === 1 ? "post" : "posts"}</span></div></header>
     <section className="businessIdentity">
-      <div className="businessIdentityTop"><span className="businessAvatar">{initials(profile.name)}</span>{profile.can_follow ? <div className="businessActions"><button type="button" className={profile.followed ? "following" : ""} disabled={busy} onClick={() => void toggleFollow()}>{busy ? "Saving…" : profile.followed ? "Following" : "Follow"}</button>{profile.mutual_follow ? <Link href={`/messages?businessId=${profile.id}`}>Message</Link> : null}</div> : null}</div>
+      <div className="businessIdentityTop"><span className="businessAvatar">{initials(profile.name)}</span>{profile.can_follow ? <div className="businessActions"><button type="button" className={profile.followed ? "following" : ""} disabled={busy} onClick={() => void toggleFollow()}>{busy ? "Saving…" : profile.followed ? "Unfollow" : "Follow business"}</button>{profile.mutual_follow ? <Link href={`/messages?businessId=${profile.id}`}>Message</Link> : null}</div> : null}</div>
       <h1>{profile.name}{profile.is_premium ? <span className="premiumMark" aria-label="Premium business">✓</span> : null}</h1>
       <span className="businessHandle">Business Creator</span>
       {profile.bio ? <p className="businessBio">{profile.bio}</p> : null}

@@ -236,9 +236,10 @@ export async function POST(request: NextRequest) {
         INSERT INTO creator_post_comments (post_id, user_id, body)
         VALUES (${postId}, ${session.userId}, ${body}) RETURNING id, post_id, user_id, body, created_at
       `;
+      const author = await sql`SELECT avatar_url FROM users WHERE id = ${session.userId} LIMIT 1`;
       if (Number(post[0].user_id) !== session.userId) await notifyCreator(Number(post[0].user_id), "New reply on your creator post", `${session.fullName || "A contributor"} replied: ${body.slice(0, 100)}`, `/creator?post=${postId}`, `creator-comment:${rows[0].id}`);
       const premium = await sql`SELECT EXISTS(SELECT 1 FROM contributor_premium_subscriptions ps WHERE ps.user_id = ${session.userId} AND ps.business_id IS NULL AND ps.status = 'active' AND ps.starts_at <= NOW() AND (ps.is_permanent = TRUE OR ps.ends_at > NOW())) AS active`;
-      return NextResponse.json({ ok: true, comment: { ...rows[0], id: Number(rows[0].id), post_id: Number(rows[0].post_id), user_id: Number(rows[0].user_id), author_name: session.fullName, is_premium: Boolean(premium[0]?.active), reaction_count: 0, reacted: false } }, { status: 201 });
+      return NextResponse.json({ ok: true, comment: { ...rows[0], id: Number(rows[0].id), post_id: Number(rows[0].post_id), user_id: Number(rows[0].user_id), author_name: session.fullName, author_avatar_url: author[0]?.avatar_url ?? null, is_premium: Boolean(premium[0]?.active), reaction_count: 0, reacted: false } }, { status: 201 });
     }
     if (action === "toggle_repost" || action === "toggle_bookmark") {
       const table = action === "toggle_repost" ? "creator_post_reposts" : "creator_post_bookmarks";

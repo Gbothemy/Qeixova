@@ -337,10 +337,14 @@ const styles = `
   }
 
   .loginForm input::placeholder {
-    color: rgba(118, 128, 145, .68);
+    color: #68756c;
     font-size: 12px;
     font-weight: 400;
     opacity: 1;
+  }
+
+  [data-theme="dark"] .loginForm input::placeholder {
+    color: #aeb9b1;
   }
 
   .passwordToggle {

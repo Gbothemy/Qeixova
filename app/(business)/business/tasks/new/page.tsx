@@ -3834,7 +3834,7 @@ const pageStyles = `
 
   .fieldBlock input::placeholder,
   .fieldBlock textarea::placeholder {
-    color: rgba(116, 124, 120, .68);
+    color: #68756c;
     font-size: 12px;
     font-weight: 400;
     opacity: 1;

@@ -788,11 +788,16 @@ select:-webkit-autofill {
 
 input::placeholder,
 textarea::placeholder {
-  color: rgba(160, 168, 178, .64);
+  color: #68756c;
   font-size: 12px;
   font-weight: 400;
   letter-spacing: 0;
   opacity: 1;
+}
+
+[data-theme="dark"] input::placeholder,
+[data-theme="dark"] textarea::placeholder {
+  color: #aeb9b1;
 }
 
 * {
@@ -3747,8 +3752,11 @@ input[type="number"] {
 .main-content:has(.messagesPage) { width: 100%; max-width: none; margin: 0; }
 .creatorPostAuthor,
 .creatorPostAuthor:visited { overflow: hidden; color: var(--text) !important; font-size: inherit; font-weight: 750; text-decoration: none !important; text-overflow: ellipsis; white-space: nowrap; }
-.creatorPostAuthor:hover { text-decoration: underline !important; }
+.creatorPostAuthor:hover { text-decoration: none !important; cursor: pointer; }
 .creatorPostAuthor em { margin-left: 5px; padding: 2px 5px; border-radius: 99px; background: #ebf5ee; color: #277646; font-size: 8px; font-style: normal; }
+.creatorCommentAuthor,
+.creatorCommentAuthor:visited { color: var(--text) !important; font: inherit; text-decoration: none; }
+.creatorCommentAuthor:hover { color: #267b4a !important; text-decoration: none; }
 
 /* Give the mobile creator feed a compact, intentional layout beneath the app header. */
 @media (max-width: 760px) {
@@ -3978,7 +3986,7 @@ input[type="number"] {
 .page-body.messagesPage .conversationDetails>small { color:var(--muted); font-size:9px; }
 .page-body.messagesPage .messageActions { display:flex; justify-content:flex-end; gap:8px; margin-top:5px; }
 .page-body.messagesPage .messageActions button { padding:2px 4px; border:0; background:transparent; color:inherit; font:inherit; font-size:9px; opacity:.72; cursor:pointer; }
-.page-body.messagesPage .messageActions button:hover { opacity:1; text-decoration:underline; }
+.page-body.messagesPage .messageActions button:hover { opacity:1; text-decoration:none; }
 .page-body.messagesPage .messageBubble p { margin:0; }
 .page-body.messagesPage .messageAttachmentImage { display:block; max-width:min(58vw,360px); margin-top:5px; }
 .page-body.messagesPage .messageAttachmentImage img { display:block; max-width:100%; max-height:300px; border-radius:10px; object-fit:contain; }
@@ -4284,7 +4292,7 @@ body .profileSocial .profilePostActions > button.isLiked:active { color:#e11d48 
 .profileSocial .profilePostContent > header { align-items: center; min-height: 22px; }
 .profileSocial .profilePostAuthor,
 .profileSocial .profilePostAuthor:visited { color: var(--text) !important; font-size: 13px; font-weight: 800; text-decoration: none; }
-.profileSocial .profilePostAuthor:hover { text-decoration: underline; }
+.profileSocial .profilePostAuthor:hover { text-decoration: none; }
 .profileSocial .profilePremiumBadge { display: block; flex: 0 0 17px; width: 17px; height: 17px; margin: 0; vertical-align: middle; overflow: visible; }
 .profileSocial .profilePremiumBadge > path:first-child { fill: #1f9b57; }
 .profileSocial .profileIdentity h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
@@ -4607,7 +4615,7 @@ body .profileSocial .profilePostActions > button.isLiked:active { color:#e11d48 
   .page-body.messagesPage .messageComposer .sendMessageButton { flex-basis:36px; width:36px; height:36px; }
   .page-body.messagesPage .voiceNotePlayer { width:min(290px,70vw); gap:8px; }
 }
-.page-body.messagesPage .messageBodyLink { color:#1b7650; overflow-wrap:anywhere; text-decoration:underline; text-decoration-color:rgba(27,118,80,.35); text-underline-offset:2px; }
+.page-body.messagesPage .messageBodyLink { color:#1b7650; overflow-wrap:anywhere; text-decoration:none; }
 .page-body.messagesPage .messageRow.mine .messageBodyLink { color:#176c49; }
 .page-body.messagesPage .sharedPostLinkPreview { display:block; width:min(100%,360px); margin-top:9px; overflow:hidden; border:1px solid rgba(39,69,46,.12); border-radius:12px; background:#fff; color:#222b24; text-decoration:none; white-space:normal; box-shadow:0 2px 8px rgba(25,43,31,.06); }
 .page-body.messagesPage .sharedPostLinkPreview:hover { border-color:#a9cbb0; box-shadow:0 5px 16px rgba(25,43,31,.11); }
@@ -4746,7 +4754,9 @@ body .profileSocial .profilePostActions > button.isLiked:active { color:#e11d48 
 .ambassadorFormMessage{margin:12px 0 18px}
 .ambassadorForm{display:grid;gap:14px}
 .ambassadorForm label{display:grid;gap:7px;color:#34443a;font-size:12px;font-weight:750}
-.ambassadorForm input{width:100%;height:46px;padding:0 12px;border:1px solid #dce4dd;border-radius:10px;background:#fff;color:#17221a;font:inherit;font-size:14px;outline:none}
+.ambassadorForm input{width:100%;height:46px;padding:0 12px;border:1px solid #b8c5bb;border-radius:10px;background:#fff;color:#17221a;-webkit-text-fill-color:#17221a;caret-color:#17221a;font:inherit;font-size:14px;outline:none}
+.ambassadorForm input::placeholder{color:#68756c;-webkit-text-fill-color:#68756c;opacity:1}
+.ambassadorForm input:-webkit-autofill,.ambassadorForm input:-webkit-autofill:hover,.ambassadorForm input:-webkit-autofill:focus{-webkit-text-fill-color:#17221a;caret-color:#17221a;-webkit-box-shadow:0 0 0 1000px #fff inset;box-shadow:0 0 0 1000px #fff inset;transition:background-color 9999s ease-out}
 .ambassadorForm input:focus{border-color:#399458;box-shadow:0 0 0 3px rgba(57,148,88,.12)}
 .ambassadorFormError{color:#b03b35;font-size:12px}
 @media(max-width:620px){.ambassadorPrompt{padding:34px 24px 22px}.ambassadorCommissionGrid{grid-template-columns:1fr}.ambassadorDetails{grid-template-columns:1fr;gap:15px}.ambassadorBack{margin-bottom:27px}}
@@ -5067,8 +5077,11 @@ body .profileSocial .profilePostActions > button.isLiked:active { color:#e11d48 
   color:#286b45;
 }
 .page-body.messagesPage .messageComposer:not(:has(.voiceRecordingStatus)) textarea::placeholder {
-  color:#78857b;
+  color:#68756c;
   opacity:1;
+}
+[data-theme="dark"] .page-body.messagesPage .messageComposer:not(:has(.voiceRecordingStatus)) textarea::placeholder {
+  color:#aeb9b1;
 }
 .page-body.messagesPage .messageComposer:not(:has(.voiceRecordingStatus)) .sendMessageButton:disabled {
   border:1px solid #e1e7e2;
@@ -5085,6 +5098,7 @@ body .profileSocial .profilePostActions > button.isLiked:active { color:#e11d48 
 /* Long-press message actions open as a readable dropdown beneath the reactions. */
 .page-body.messagesPage .messageReactionPicker {
   display:grid !important;
+  pointer-events:auto;
   grid-template-columns:repeat(9,25px) !important;
   align-items:center;
   gap:2px !important;
@@ -5160,36 +5174,7 @@ body .profileSocial .profilePostActions > button.isLiked:active { color:#e11d48 
 }
 .page-body.messagesPage .messageReactionPicker.isExpanded .messageQuickActions { grid-column:1/-1; }
 .page-body.messagesPage .messageBubble { position:relative; }
-.page-body.messagesPage .messageActionTrigger {
-  position:relative;
-  z-index:2;
-  float:right;
-  display:grid;
-  place-items:center;
-  width:27px;
-  height:25px;
-  margin:-4px -5px 2px 8px;
-  padding:0;
-  border:1px solid #e5eae6;
-  border-radius:8px;
-  background:rgba(255,255,255,.92);
-  color:#59665d;
-  font-size:18px;
-  line-height:1;
-  cursor:pointer;
-}
-.page-body.messagesPage .messageActionTrigger:hover,
-.page-body.messagesPage .messageActionTrigger[aria-expanded="true"] {
-  border-color:#d5e3d8;
-  background:#edf5ef;
-  color:#286b45;
-}
 .page-body.messagesPage .messageThread .threadHeader { z-index:50; }
-.page-body.messagesPage.hasThreadMenu .messageActionTrigger { visibility:hidden; pointer-events:none; }
-.page-body.messagesPage .messageActionTrigger:focus-visible {
-  outline:2px solid #33875a;
-  outline-offset:2px;
-}
 .page-body.messagesPage .messageQuickActions button::before {
   display:grid;
   flex:0 0 18px;
@@ -5204,26 +5189,6 @@ body .profileSocial .profilePostActions > button.isLiked:active { color:#e11d48 
 .page-body.messagesPage .messageQuickActions button:nth-of-type(2)::before { content:"▢"; }
 .page-body.messagesPage .messageQuickActions button:nth-of-type(3)::before { content:"✎"; }
 .page-body.messagesPage .messageQuickActions button.danger::before { content:"×"; color:#b43f3a; }
-.page-body.messagesPage .messageActionTrigger {
-  position:absolute;
-  top:9px;
-  right:-34px;
-  float:none;
-  width:27px;
-  height:27px;
-  margin:0;
-  border:1px solid #e4e9e5;
-  border-radius:50%;
-  background:rgba(255,255,255,.96);
-  color:#68756c;
-  font-size:18px;
-  font-weight:700;
-  box-shadow:0 2px 7px rgba(22,38,27,.08);
-}
-.page-body.messagesPage .messageRow.mine .messageActionTrigger {
-  right:auto;
-  left:-34px;
-}
 .page-body.messagesPage .messageBubble:has(.voiceNotePlayer) .messageReactionWrap {
   position:absolute !important;
   top:auto !important;
@@ -5247,12 +5212,6 @@ body .profileSocial .profilePostActions > button.isLiked:active { color:#e11d48 
 .page-body.messagesPage .messageBubble:has(.voiceNotePlayer) .messageReactionWrap.isLeft {
   right:auto !important;
   left:4px !important;
-}
-.page-body.messagesPage .messageActionTrigger:hover,
-.page-body.messagesPage .messageActionTrigger[aria-expanded="true"] {
-  border-color:#cfe0d3;
-  background:#eef5ef;
-  color:#286b45;
 }
 /* Video link inspection and transfer allowance summary */
 .accountLoadingPage{box-sizing:border-box;min-height:100svh;width:min(100%,980px);margin:0 auto;padding:clamp(20px,5vw,48px);background:var(--bg,#fff);color:var(--text,#18231b)}.accountLoadingBrand{display:flex;align-items:center;gap:12px;font-size:18px;font-weight:800}.accountLoadingBrand span{padding:5px 9px;border-radius:999px;background:rgba(32,133,79,.1);color:#28764a;font-size:10px;letter-spacing:.09em}.accountLoadingHeading{display:flex;align-items:center;gap:14px;margin:42px 0 22px}.accountLoadingHeading>i{width:5px;height:46px;border-radius:8px;background:#25834e}.accountLoadingHeading>div{display:grid;gap:7px}.accountLoadingHeading b{font-size:clamp(19px,3vw,26px)}.accountLoadingHeading span{color:var(--muted,#718077);font-size:13px}.accountLoadingCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.accountLoadingCards i,.accountLoadingPanel i{display:block;border:1px solid var(--border,#e5e9e5);border-radius:15px;background:linear-gradient(100deg,color-mix(in srgb,var(--surface,#f4f6f4) 72%,transparent) 25%,color-mix(in srgb,var(--surface,#f4f6f4) 38%,transparent) 50%,color-mix(in srgb,var(--surface,#f4f6f4) 72%,transparent) 75%);background-size:200% 100%;animation:accountLoadingShimmer 1.35s ease-in-out infinite}.accountLoadingCards i{height:108px}.accountLoadingPanel{display:grid;gap:12px;margin-top:14px;padding:20px;border:1px solid var(--border,#e5e9e5);border-radius:16px}.accountLoadingPanel i{height:13px;border:0;border-radius:7px}.accountLoadingPanel i:nth-child(1){width:35%;height:18px}.accountLoadingPanel i:nth-child(2){width:92%}.accountLoadingPanel i:nth-child(3){width:76%}.accountLoadingPanel i:nth-child(4){width:100%;height:54px;margin-top:8px;border-radius:11px}.businessAccountLoading .accountLoadingBrand span{background:rgba(245,166,35,.13);color:#94620a}.businessAccountLoading .accountLoadingHeading>i{background:#e6a229}@keyframes accountLoadingShimmer{to{background-position:-200% 0}}@media(max-width:560px){.accountLoadingPage{padding:22px 16px}.accountLoadingHeading{margin-top:32px}.accountLoadingCards{gap:8px}.accountLoadingCards i{height:82px}}@media(prefers-reduced-motion:reduce){.accountLoadingPage *{animation:none!important}}
@@ -5290,3 +5249,10 @@ body .profileSocial .profilePostActions > button.isLiked:active { color:#e11d48 
 .creatorLoadingMessage{margin:18px 0 0;color:var(--muted,#68756b);font-size:12px;text-align:center}
 @keyframes creatorPulse{from{opacity:.55}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.creatorLoadingPage *{animation:none!important}}
+
+a:any-link,
+a:any-link:hover,
+a:any-link:focus,
+a:any-link:active {
+  text-decoration: none !important;
+}
