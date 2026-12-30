@@ -66,6 +66,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Script id="qeixova-theme" strategy="beforeInteractive">
           {themeScript}
         </Script>
+        <Script id="qeixova-native-push-bridge" strategy="beforeInteractive">
+          {`if (typeof window !== "undefined" && !window.setDeviceToken) {
+            window.setDeviceToken = function(token) {
+              if (typeof token !== "string" || token.length < 100 || token.length > 4096) return;
+              try { window.localStorage.setItem("qeixova:native-push-token", token); } catch { }
+            };
+          }`}
+        </Script>
         <Script src="https://api.nativine.com/nativine.js" strategy="beforeInteractive" />
         <Script id="qeixova-native-entry" strategy="beforeInteractive">
           {`if (window.location.pathname === "/" && window.Nativine?.isApp) window.location.replace("/app-start");`}
