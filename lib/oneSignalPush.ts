@@ -14,7 +14,7 @@ export async function sendOneSignalPush(actorType: "contributor" | "business", a
   try {
     const response = await fetch("https://api.onesignal.com/notifications", {
       method: "POST",
-      headers: { Authorization: `key ${apiKey}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Key ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         app_id: appId,
         include_aliases: { external_id: [`qeixova:${actorType}:${actorId}`] },
