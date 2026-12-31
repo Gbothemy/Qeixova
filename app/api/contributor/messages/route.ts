@@ -248,7 +248,8 @@ export async function POST(request: NextRequest) {
       const messageRecipientId = Number(conversation.participant_low) === session.userId ? Number(conversation.participant_high) : Number(conversation.participant_low);
       const senderName = session.fullName?.trim() || "A contributor";
       const notificationTitle = conversation.request_status === "pending" ? "New message request" : `Message from ${senderName}`;
-      const notificationBody = conversation.request_status === "pending" ? `${senderName} sent you a message request.` : `${senderName} sent you a message.`;
+      const messagePreview = attachmentType === "audio" ? "Voice message" : attachmentType === "image" ? "Photo" : attachmentType === "video" ? "Video" : attachmentType === "pdf" ? (attachmentName || "File") : (body || attachmentName || "sent an attachment").replace(/\s+/g, " ").slice(0, 120);
+      const notificationBody = `${senderName}: ${messagePreview}`;
       const notificationHref = `/messages?conversation=${conversationId}`;
       const notificationKey = `message-${Number(rows[0].id)}`;
       await sendContributorPush(messageRecipientId, { title: notificationTitle, body: notificationBody, url: notificationHref, tag: notificationKey, kind: "message" });

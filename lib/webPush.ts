@@ -1,6 +1,7 @@
 import { sendNotification, setVapidDetails } from "web-push";
 import { sql } from "@/lib/db";
 import { sendNativePush } from "@/lib/nativePush";
+import { isOneSignalPushConfigured, sendOneSignalPush } from "@/lib/oneSignalPush";
 
 export type ContributorPushPayload = { title: string; body: string; url?: string; tag?: string; kind?: string };
 export type ContributorPushSubscription = {
@@ -73,7 +74,10 @@ export async function sendBusinessPush(businessId: number, payload: ContributorP
 }
 
 async function sendCreatorPush(actorType: "contributor" | "business", actorId: number, payload: ContributorPushPayload) {
-  await sendNativePush(actorType, actorId, payload);
+  const oneSignalAccepted = isOneSignalPushConfigured()
+    ? await sendOneSignalPush(actorType, actorId, payload)
+    : false;
+  if (!oneSignalAccepted) await sendNativePush(actorType, actorId, payload);
   if (!isWebPushConfigured()) return;
   try {
     await ensureContributorPushSubscriptionsTable();
