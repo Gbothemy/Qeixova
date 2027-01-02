@@ -13,6 +13,7 @@ function getMetadataBase() {
   if (!configured) return DEFAULT_METADATA_BASE;
 
   const isLocalHost = /^(localhost|127\.0\.0\.1)(:\d+)?(?:\/|$)/i.test(configured);
+  if (process.env.NODE_ENV === "production" && isLocalHost) return DEFAULT_METADATA_BASE;
   const candidate = /^https?:\/\//i.test(configured)
     ? configured
     : `${process.env.NODE_ENV === "development" && isLocalHost ? "http" : "https"}://${configured}`;
