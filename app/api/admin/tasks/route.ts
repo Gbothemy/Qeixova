@@ -14,6 +14,7 @@ import { getAdminContext, logAdminAction } from "@/lib/adminPlatform";
 import { createBusinessNotification } from "@/lib/businessNotifications";
 import { canonicalizeInterests } from "@/lib/interestTaxonomy";
 import { activateMissionExpiryByTask, calculateMissionExpiry } from "@/lib/missionExpiry";
+import { notifyInterestMatchedUsersAboutMission } from "@/lib/missionPush";
 
 export async function GET(req: NextRequest) {
   try {
@@ -85,6 +86,8 @@ export async function POST(req: NextRequest) {
   `;
 
   await logAdminAction({action:"mission.created",entityType:"mission",entityId:result[0]?.id,after:result[0]},await getAdminContext());
+  try { await notifyInterestMatchedUsersAboutMission(Number(result[0]?.id)); }
+  catch (error) { console.error("Interest-matched mission notification failed:", error); }
   return NextResponse.json({ ok: true, task: result[0] });
 }
 
@@ -208,6 +211,8 @@ export async function PATCH(req: NextRequest) {
               metadata: { taskId: id },
             });
           }
+          try { await notifyInterestMatchedUsersAboutMission(Number(id)); }
+          catch (error) { console.error("Interest-matched mission notification failed:", error); }
         }
       }
       else if (key === "mission_type")   await sql`UPDATE tasks SET mission_type = ${fields[key]} WHERE id = ${id}`;

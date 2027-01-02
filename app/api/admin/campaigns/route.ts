@@ -5,6 +5,7 @@ import { sql } from "@/lib/db";
 import { ensureUniversalCampaignTables, refundUnusedCampaignBudget, transitionCampaignStatus } from "@/lib/universalCampaignEngine";
 import { createBusinessNotification } from "@/lib/businessNotifications";
 import { activateMissionExpiryByTask } from "@/lib/missionExpiry";
+import { notifyInterestMatchedUsersAboutMission } from "@/lib/missionPush";
 
 export async function GET(req: NextRequest) {
   if (!await checkAdminAuth(req,"campaigns.read")) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -113,6 +114,10 @@ export async function PATCH(req: NextRequest) {
           metadata: { taskId, action },
         });
       }
+      if (!scheduled) {
+        try { await notifyInterestMatchedUsersAboutMission(taskId); }
+        catch (error) { console.error("Interest-matched mission notification failed:", error); }
+      }
       await logAdminAction({action:`campaign.${action}`,entityType:"task",entityId:taskId,before:rows[0],after:{status:scheduled?"scheduled":"live"},reason:body.reason},actor);
       return NextResponse.json({ ok: true, status: scheduled ? "scheduled" : "live" });
     }
@@ -148,6 +153,10 @@ export async function PATCH(req: NextRequest) {
     const result = await transitionCampaignStatus({ campaignId, nextStatus: "live", reason: body.reason });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: Number(result.status) });
     const rows = await sql`SELECT business_id, task_id, title FROM campaigns WHERE id = ${campaignId}`;
+    if (rows[0]?.task_id) {
+      try { await notifyInterestMatchedUsersAboutMission(Number(rows[0].task_id)); }
+      catch (error) { console.error("Interest-matched mission notification failed:", error); }
+    }
     if (rows[0]?.business_id) {
       await createBusinessNotification({
         businessId: Number(rows[0].business_id),
@@ -167,6 +176,10 @@ export async function PATCH(req: NextRequest) {
     const result = await transitionCampaignStatus({ campaignId, nextStatus: "paused", reason: body.reason });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: Number(result.status) });
     const rows = await sql`SELECT business_id, task_id, title FROM campaigns WHERE id = ${campaignId}`;
+    if (rows[0]?.task_id) {
+      try { await notifyInterestMatchedUsersAboutMission(Number(rows[0].task_id)); }
+      catch (error) { console.error("Interest-matched mission notification failed:", error); }
+    }
     if (rows[0]?.business_id) {
       await createBusinessNotification({
         businessId: Number(rows[0].business_id),

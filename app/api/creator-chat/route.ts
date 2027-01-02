@@ -185,22 +185,22 @@ export async function POST(request: NextRequest) {
     if(replyToId!==null) { const validReply=await sql`SELECT id FROM creator_cross_messages WHERE id=${replyToId} AND conversation_id=${conversationId}`; if(!validReply.length)return NextResponse.json({error:"That reply is no longer available."},{status:400}); }
     const rows=await sql`INSERT INTO creator_cross_messages(conversation_id,sender_type,sender_id,body,attachment_url,attachment_type,attachment_name,reply_to_id) VALUES(${conversationId},${current.type},${current.id},${body||" "},${attachmentUrl},${attachmentType},${attachmentName},${replyToId}) RETURNING id,sender_id,body,attachment_url,attachment_type,attachment_name,created_at,edited_at,read_at,reply_to_id`;
     await sql`UPDATE creator_cross_conversations SET business_hidden=FALSE,contributor_hidden=FALSE WHERE id=${conversationId}`;
-    try {
-      if(current.type==="business") {
+    if(current.type==="business") {
         const href=`/messages?conversation=${conversationId}&kind=cross`;
         const title="New message from a business";
         const message=`${current.name}: ${(body||attachmentName||"sent an attachment").slice(0,100)}`;
-        await createContributorNotification({userId:Number(access[0].contributor_id),type:"message",title,message,href});
+        try { await createContributorNotification({userId:Number(access[0].contributor_id),type:"message",title,message,href}); }
+        catch(error) { console.error("Creator cross-account in-app notification failed:",error); }
         await sendContributorPush(Number(access[0].contributor_id),{title,body:message,url:href,tag:`cross-message-${Number(rows[0].id)}`,kind:"message"});
       } else {
         const businessId=Number(access[0].business_id);
         const href=`/business/messages?conversation=${conversationId}`;
         const title="New message from a contributor";
         const message=`${current.name}: ${(body||attachmentName||"sent an attachment").slice(0,100)}`;
-        await createBusinessNotification({businessId,type:"system",title,body:message,href,tone:"blue"});
+        try { await createBusinessNotification({businessId,type:"system",title,body:message,href,tone:"blue"}); }
+        catch(error) { console.error("Creator cross-account in-app notification failed:",error); }
         await sendBusinessPush(businessId,{title,body:message,url:href,tag:`cross-message-${Number(rows[0].id)}`,kind:"message"});
       }
-    } catch(error) { console.error("Creator cross-account chat notification failed:",error); }
     return NextResponse.json({ok:true,message:{...rows[0],id:Number(rows[0].id),sender_id:signedId(current.type,Number(rows[0].sender_id)),attachment_url:rows[0].attachment_url?`/api/creator-chat?attachmentId=${Number(rows[0].id)}`:null,reply_body:null,reply_sender_id:null,reply_attachment_type:null,reply_attachment_url:null,reactions:[]}},{status:201});
   } catch(error) {
     console.error("Creator cross-account chat action failed:",error);

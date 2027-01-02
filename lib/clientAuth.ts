@@ -67,7 +67,7 @@ export function getAuthMe(): Promise<AuthMeResult> {
         cachedResult = { value, expiresAt: Date.now() + 3000 };
         try {
           if (value.status === 200 && value.data?.user) window.sessionStorage.setItem(AUTH_ME_STORAGE_KEY, JSON.stringify(value));
-          else window.sessionStorage.removeItem(AUTH_ME_STORAGE_KEY);
+          else if (value.status === 401 || value.status === 404) window.sessionStorage.removeItem(AUTH_ME_STORAGE_KEY);
         } catch { /* Storage can be unavailable in private or restricted browser contexts. */ }
       }
       return value;

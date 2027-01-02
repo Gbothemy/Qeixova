@@ -73,8 +73,16 @@ export async function sendBusinessPush(businessId: number, payload: ContributorP
   return sendCreatorPush("business", businessId, payload);
 }
 
-async function sendCreatorPush(actorType: "contributor" | "business", actorId: number, payload: ContributorPushPayload) {
-  const oneSignalAccepted = isOneSignalPushConfigured()
+export async function sendContributorPushFallback(userId: number, payload: ContributorPushPayload) {
+  return sendCreatorPush("contributor", userId, payload, false);
+}
+
+export async function sendBusinessPushFallback(businessId: number, payload: ContributorPushPayload) {
+  return sendCreatorPush("business", businessId, payload, false);
+}
+
+async function sendCreatorPush(actorType: "contributor" | "business", actorId: number, payload: ContributorPushPayload, tryOneSignal = true) {
+  const oneSignalAccepted = tryOneSignal && isOneSignalPushConfigured()
     ? await sendOneSignalPush(actorType, actorId, payload)
     : false;
   if (!oneSignalAccepted) await sendNativePush(actorType, actorId, payload);

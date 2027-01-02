@@ -9,6 +9,18 @@ declare global {
       isApp?: boolean;
       promptForPushNotifications?: () => void | Promise<void>;
       onesignal?: {
+        login?: (id: string) => void | Promise<void>;
+        logout?: () => void | Promise<void>;
+        setExternalUserId?: (id: string) => void | Promise<void>;
+        removeExternalUserId?: () => void | Promise<void>;
+      };
+    };
+    nativine?: {
+      isApp?: boolean;
+      promptForPushNotifications?: () => void | Promise<void>;
+      onesignal?: {
+        login?: (id: string) => void | Promise<void>;
+        logout?: () => void | Promise<void>;
         setExternalUserId?: (id: string) => void | Promise<void>;
         removeExternalUserId?: () => void | Promise<void>;
       };
@@ -67,8 +79,8 @@ export default function NativePushRegistration() {
     let prompted = false;
     let identifying = false;
     const identifyNativeUser = async () => {
-      const bridge = window.Nativine?.onesignal;
-      if (!window.Nativine?.isApp || !bridge?.setExternalUserId || identifying || identityResolved) return;
+      const bridge = window.Nativine?.onesignal ?? window.nativine?.onesignal;
+      if (!(window.Nativine?.isApp || window.nativine?.isApp) || (!bridge?.login && !bridge?.setExternalUserId) || identifying || identityResolved) return;
       identifying = true;
       try {
         const externalId = await getSignedInPushIdentity();
@@ -77,8 +89,11 @@ export default function NativePushRegistration() {
           identityResolved = true;
           return;
         }
-        if (externalId) await bridge.setExternalUserId(externalId);
-        else if (bridge.removeExternalUserId) await bridge.removeExternalUserId();
+        if (externalId) {
+          if (bridge.login) await bridge.login(externalId);
+          else await bridge.setExternalUserId?.(externalId);
+        } else if (bridge.logout) await bridge.logout();
+        else await bridge.removeExternalUserId?.();
         identifiedUser.current = externalId;
         identityResolved = true;
       } catch {
@@ -88,23 +103,40 @@ export default function NativePushRegistration() {
       }
     };
     const checkNativeBridge = () => {
-      if (!window.Nativine?.isApp) return;
+      if (!(window.Nativine?.isApp || window.nativine?.isApp)) return;
       if (pathname === "/") {
         window.location.replace("/app-start");
         return;
       }
       void identifyNativeUser();
-      if (prompted || !window.Nativine.promptForPushNotifications) return;
-      prompted = true;
-      void Promise.resolve(window.Nativine.promptForPushNotifications()).catch(() => undefined);
+      if (prompted) return;
+      if (window.Nativine?.promptForPushNotifications) {
+        prompted = true;
+        void Promise.resolve(window.Nativine.promptForPushNotifications()).catch(() => undefined);
+      } else if (window.nativine?.promptForPushNotifications) {
+        prompted = true;
+        void Promise.resolve(window.nativine.promptForPushNotifications()).catch(() => undefined);
+      }
     };
     checkNativeBridge();
     const bridgeTimer = window.setInterval(checkNativeBridge, 100);
     const stopPolling = window.setTimeout(() => window.clearInterval(bridgeTimer), 15_000);
+    const retryIdentification = () => {
+      if (document.visibilityState === "visible") {
+        identityResolved = false;
+        checkNativeBridge();
+      }
+    };
+    window.addEventListener("focus", retryIdentification);
+    window.addEventListener("pageshow", retryIdentification);
+    document.addEventListener("visibilitychange", retryIdentification);
     return () => {
       active = false;
       window.clearInterval(bridgeTimer);
       window.clearTimeout(stopPolling);
+      window.removeEventListener("focus", retryIdentification);
+      window.removeEventListener("pageshow", retryIdentification);
+      document.removeEventListener("visibilitychange", retryIdentification);
     };
   }, [pathname]);
 

@@ -23,7 +23,8 @@ export default function BusinessPremiumPage() {
       fetch("/api/business/me", { cache: "no-store" }),
       fetch("/api/business/premium", { cache: "no-store" }),
     ]).then(async ([businessResponse, premiumResponse]) => {
-      if (!businessResponse.ok || !premiumResponse.ok) { router.replace("/business/login"); return; }
+      if (businessResponse.status === 401 || premiumResponse.status === 401) { router.replace("/business/login"); return; }
+      if (!businessResponse.ok || !premiumResponse.ok) throw new Error("Business session could not be checked. Please retry.");
       const [businessData, premiumData] = await Promise.all([businessResponse.json(), premiumResponse.json()]);
       if (!active) return;
       setBusinessName(businessData.business?.name || "Business");

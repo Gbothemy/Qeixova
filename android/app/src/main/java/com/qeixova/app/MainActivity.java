@@ -32,6 +32,7 @@ public final class MainActivity extends Activity {
     private static final String HOME = "https://www.qeixova.com/app-start";
     private static final int PICK_PHOTO = 4201;
     private static final int TAKE_PHOTO = 4202;
+    private static final int REQUEST_POST_NOTIFICATIONS = 4203;
 
     private WebView webView;
     private ProgressBar progress;
@@ -49,6 +50,17 @@ public final class MainActivity extends Activity {
             webView.loadUrl(HOME);
         } else {
             webView.restoreState(state);
+        }
+        requestNotificationPermission();
+    }
+
+    private void requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                    new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
+                    REQUEST_POST_NOTIFICATIONS);
         }
     }
 

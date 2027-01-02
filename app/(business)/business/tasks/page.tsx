@@ -75,16 +75,17 @@ export default function BusinessTasksPage() {
   useEffect(() => {
     fetch("/api/business/me", { cache: "no-store" })
       .then((res) => {
-        if (!res.ok) {
-          router.push("/business/login");
+        if (res.status === 401) {
+          router.replace("/business/login");
           return null;
         }
+        if (!res.ok) return null;
         return res.json();
       })
       .then((data) => {
         if (data?.business) setBusiness(data.business);
       })
-      .catch(() => router.push("/business/login"));
+      .catch(() => {});
 
     void load();
     fetch('/api/business/campaign-tools').then(r=>r.json()).then(d=>setTemplates(d.templates||[])).catch(()=>{});

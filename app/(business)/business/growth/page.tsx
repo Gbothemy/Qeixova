@@ -59,10 +59,11 @@ export default function BusinessGrowthPage() {
           fetch("/api/business/notifications"),
         ]);
 
-        if (!meRes.ok || !notificationsRes.ok) {
-          router.push("/business/login");
+        if (meRes.status === 401 || notificationsRes.status === 401) {
+          router.replace("/business/login");
           return;
         }
+        if (!meRes.ok || !notificationsRes.ok) return;
 
         const [meData, notificationsData] = await Promise.all([
           meRes.json(),
@@ -79,7 +80,7 @@ export default function BusinessGrowthPage() {
         window.dispatchEvent(new CustomEvent("businessAlertsUpdated", { detail: { unread: nextUnread } }));
         setLastSyncedAt(new Date());
       } catch {
-        router.push("/business/login");
+        // A temporary refresh failure does not invalidate the saved session.
       } finally {
         if (mounted) setLoading(false);
         if (mounted) setRefreshing(false);

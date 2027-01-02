@@ -9,6 +9,7 @@ import { ensureBusinessWalletTables } from "@/lib/businessWallet";
 import { refundUnusedCampaignBudget, reviewCampaignSubmission, transitionCampaignStatus } from "@/lib/universalCampaignEngine";
 import { ensurePremiumSubscriptionTable } from "@/lib/premium";
 import { ensureBusinessCampaignHistory, recordBusinessCampaignEvent } from "@/lib/businessCampaignHistory";
+import { notifyInterestMatchedUsersAboutMission } from "@/lib/missionPush";
 
 type ProofPlatform = { id: string; label: string; platform: string; rewardQlt: number };
 
@@ -235,6 +236,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     await recordBusinessCampaignEvent({ businessId: session.businessId, taskId: Number(id), type: "resumed", description: "Mission resumed" });
     const campaignRows = await sql`SELECT id FROM campaigns WHERE task_id = ${Number(id)} LIMIT 1`;
     if (campaignRows.length) await transitionCampaignStatus({ campaignId: Number(campaignRows[0].id), nextStatus: "live" });
+    try { await notifyInterestMatchedUsersAboutMission(Number(id)); }
+    catch (error) { console.error("Interest-matched mission notification failed:", error); }
   } else if (action === "delete") {
     await ensureBusinessWalletTables();
     const refund = Math.max(0, Number(rows[0].total_budget ?? 0) - Number(rows[0].budget_used ?? 0));

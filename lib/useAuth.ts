@@ -62,23 +62,19 @@ export function useAuth(redirectIfUnauth = true, enabled = true) {
     }
     getAuthMe()
       .then(({ status, data }) => {
-        // Session expired or unauthorized — redirect to login
-        if (status === 401) {
-          if (redirectIfUnauth) router.push("/login");
-          return null;
-        }
-        return data;
-      })
-      .then((data) => {
-        if (data?.user) {
-          setUser(mapAuthUser(data.user));
-        } else {
+        if (status === 401 || status === 404) {
           setUser(null);
           clearAuthMeCache();
-          if (redirectIfUnauth) router.push("/login");
+          if (redirectIfUnauth) router.replace("/login");
+          return;
         }
+        if (status !== 200 || !data?.user) {
+          if (cachedUser) setUser(cachedUser);
+          return;
+        }
+        setUser(mapAuthUser(data.user));
       })
-      .catch(() => { if (redirectIfUnauth) router.push("/login"); })
+      .catch(() => { if (cachedUser) setUser(cachedUser); })
       .finally(() => setLoading(false));
   }, [router, redirectIfUnauth, enabled]);
 

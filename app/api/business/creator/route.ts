@@ -4,6 +4,8 @@ import { ensureCreatorSchema } from "@/lib/contributorFeatures";
 import { sql } from "@/lib/db";
 import { ensureBusinessPremiumSchema } from "@/lib/premium";
 import { createContributorNotification } from "@/lib/contributorNotifications";
+import { sendOneSignalPushToExternalIds } from "@/lib/oneSignalPush";
+import { sendContributorPushFallback } from "@/lib/webPush";
 
 export async function GET(request: NextRequest) {
   const session = await getBusinessSessionIdentity();
@@ -155,7 +157,23 @@ export async function POST(request: NextRequest) {
       if (typeof mediaUrl !== "string" || !validType || mediaUrl.length > maxLength) return NextResponse.json({ error: mediaType === "image" ? "Choose a JPG, PNG or WebP image under 2 MB." : "Choose an MP4, WebM or MOV video under 3 MB." }, { status: 400 });
     } else if (mediaType !== null) return NextResponse.json({ error: "Invalid media attachment." }, { status: 400 });
     const rows = await sql`INSERT INTO creator_posts (user_id, business_id, body, media_url, media_type) VALUES (NULL, ${session.businessId}, ${body || " "}, ${mediaUrl}, ${mediaType}) RETURNING id`;
-    return NextResponse.json({ ok: true, postId: Number(rows[0]?.id) }, { status: 201 });
+    const postId = Number(rows[0]?.id);
+    try {
+      const followers = await sql`SELECT follower_id FROM creator_business_followers WHERE business_id = ${session.businessId}`;
+      const title = "New Creator feed post";
+      const preview = `${session.name || "A business"}: ${(body || "Shared a photo or video").replace(/\s+/g, " ").slice(0, 160)}`;
+      const followerIds = followers.map((follower) => Number(follower.follower_id));
+      const pushAccepted = await sendOneSignalPushToExternalIds(followerIds.map((id) => `qeixova:contributor:${id}`), { title, body: preview, url: `/creator?post=${postId}`, tag: `creator-post-${postId}`, kind: "creator_post" });
+      if (!pushAccepted) {
+        for (let index = 0; index < followerIds.length; index += 50) {
+          await Promise.allSettled(followerIds.slice(index, index + 50).map((userId) => sendContributorPushFallback(userId, { title, body: preview, url: `/creator?post=${postId}`, tag: `creator-post-${postId}`, kind: "creator_post" })));
+        }
+      }
+      for (let index = 0; index < followerIds.length; index += 50) {
+        await Promise.allSettled(followerIds.slice(index, index + 50).map((userId) => createContributorNotification({ userId, type: "growth_activity", title, message: preview, href: `/creator?post=${postId}`, dedupeKey: `creator-post:${postId}`, metadata: { postId, businessId: session.businessId, kind: "creator_post" } })));
+      }
+    } catch (pushError) { console.error("Business follower post push failed:", pushError); }
+    return NextResponse.json({ ok: true, postId }, { status: 201 });
   } catch (error) {
     console.error("Business Creator post failed:", error);
     return NextResponse.json({ error: "Your post could not be published." }, { status: 503 });

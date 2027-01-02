@@ -5,6 +5,8 @@ import { createContributorNotification } from "@/lib/contributorNotifications";
 import { createBusinessNotification } from "@/lib/businessNotifications";
 import { sql } from "@/lib/db";
 import { ensurePremiumSubscriptionTable } from "@/lib/premium";
+import { sendOneSignalPushToExternalIds } from "@/lib/oneSignalPush";
+import { sendBusinessPushFallback, sendContributorPushFallback } from "@/lib/webPush";
 
 async function notifyCreator(userId: number, title: string, message: string, href: string, dedupeKey: string) {
   try {
@@ -163,7 +165,44 @@ export async function POST(request: NextRequest) {
         if (typeof mediaUrl !== "string" || !validType || mediaUrl.length > maxLength) return NextResponse.json({ error: mediaType === "image" ? "Choose a JPG, PNG or WebP image under 2 MB." : "Choose an MP4, WebM or MOV video under 3 MB." }, { status: 400 });
       } else if (mediaType !== null) return NextResponse.json({ error: "Invalid media attachment." }, { status: 400 });
       const rows = await sql`INSERT INTO creator_posts (user_id, body, media_url, media_type) VALUES (${session.userId}, ${body || " "}, ${mediaUrl}, ${mediaType}) RETURNING id`;
-      return NextResponse.json({ ok: true, postId: Number(rows[0]?.id) }, { status: 201 });
+      const postId = Number(rows[0]?.id);
+      try {
+        const followers = await sql`
+          SELECT 'contributor'::text AS actor_type, follower_id AS actor_id
+          FROM creator_follows WHERE creator_id = ${session.userId} AND follower_id <> ${session.userId}
+          UNION
+          SELECT 'business'::text AS actor_type, business_id AS actor_id
+          FROM creator_business_follows WHERE creator_id = ${session.userId}
+        `;
+        const title = "New Creator feed post";
+        const preview = `${session.fullName || "A contributor"}: ${(body || "Shared a photo or video").replace(/\s+/g, " ").slice(0, 160)}`;
+        const contributorFollowers = followers.filter((follower) => follower.actor_type === "contributor").map((follower) => Number(follower.actor_id));
+        const businessFollowers = followers.filter((follower) => follower.actor_type === "business").map((follower) => Number(follower.actor_id));
+        const [contributorPushAccepted, businessPushAccepted] = await Promise.all([
+          sendOneSignalPushToExternalIds(contributorFollowers.map((id) => `qeixova:contributor:${id}`), { title, body: preview, url: `/creator?post=${postId}`, tag: `creator-post-${postId}`, kind: "creator_post" }),
+          sendOneSignalPushToExternalIds(businessFollowers.map((id) => `qeixova:business:${id}`), { title, body: preview, url: `/business/creator?post=${postId}`, tag: `creator-post-${postId}`, kind: "creator_post" }),
+        ]);
+        if (!contributorPushAccepted) {
+          for (let index = 0; index < contributorFollowers.length; index += 50) {
+            await Promise.allSettled(contributorFollowers.slice(index, index + 50).map((userId) => sendContributorPushFallback(userId, { title, body: preview, url: `/creator?post=${postId}`, tag: `creator-post-${postId}`, kind: "creator_post" })));
+          }
+        }
+        if (!businessPushAccepted) {
+          for (let index = 0; index < businessFollowers.length; index += 50) {
+            await Promise.allSettled(businessFollowers.slice(index, index + 50).map((businessId) => sendBusinessPushFallback(businessId, { title, body: preview, url: `/business/creator?post=${postId}`, tag: `creator-post-${postId}`, kind: "creator_post" })));
+          }
+        }
+        for (let index = 0; index < followers.length; index += 50) {
+          await Promise.allSettled(followers.slice(index, index + 50).map((follower) => {
+            const actorId = Number(follower.actor_id);
+            if (follower.actor_type === "business") {
+              return createBusinessNotification({ businessId: actorId, type: "system", title, body: preview, href: `/business/creator?post=${postId}`, metadata: { postId, contributorId: session.userId, kind: "creator_post" } });
+            }
+            return createContributorNotification({ userId: actorId, type: "growth_activity", title, message: preview, href: `/creator?post=${postId}`, dedupeKey: `creator-post:${postId}`, metadata: { postId, contributorId: session.userId, kind: "creator_post" } });
+          }));
+        }
+      } catch (error) { console.error("Creator follower post push failed:", error); }
+      return NextResponse.json({ ok: true, postId }, { status: 201 });
     }
 
     if (action === "toggle_follow") {

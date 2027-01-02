@@ -1344,16 +1344,17 @@ export default function NewCampaignPage() {
   useEffect(() => {
     fetch("/api/business/me")
       .then((res) => {
-        if (!res.ok) {
-          router.push("/business/login");
+        if (res.status === 401) {
+          router.replace("/business/login");
           return null;
         }
+        if (!res.ok) return null;
         return res.json();
       })
       .then((data) => {
         if (data?.business) setBusiness(data.business);
       })
-      .catch(() => router.push("/business/login"));
+      .catch(() => {});
   }, [router]);
 
   useEffect(() => {

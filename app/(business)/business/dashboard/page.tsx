@@ -61,10 +61,11 @@ export default function BusinessDashboard() {
     if (cachedBusiness) setBusiness(cachedBusiness);
     fetch("/api/business/me")
       .then((res) => {
-        if (!res.ok) {
-          router.push("/business/login");
+        if (res.status === 401) {
+          router.replace("/business/login");
           return null;
         }
+        if (!res.ok) return null;
         return res.json();
       })
       .then((data) => {
@@ -73,7 +74,7 @@ export default function BusinessDashboard() {
           try { window.sessionStorage.removeItem("qeixova:business-login"); } catch {}
         }
       })
-      .catch(() => router.push("/business/login"));
+      .catch(() => {});
     fetch("/api/business/dashboard").then((res) => (res.ok ? res.json() : null)).then((data) => { if (data) setStats(data); });
   }, [router]);
 
