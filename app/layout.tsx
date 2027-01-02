@@ -12,7 +12,7 @@ function getMetadataBase() {
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/^['"]|['"]$/g, "").trim();
   if (!configured) return DEFAULT_METADATA_BASE;
 
-  const isLocalHost = /^(localhost|127\.0\.0\.1)(:\d+)?(?:\/|$)/i.test(configured);
+  const isLocalHost = /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(configured);
   if (process.env.NODE_ENV === "production" && isLocalHost) return DEFAULT_METADATA_BASE;
   const candidate = /^https?:\/\//i.test(configured)
     ? configured
